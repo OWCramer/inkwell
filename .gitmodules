@@ -1,0 +1,3 @@
+[submodule "server/stack"]
+	path = server/stack
+	url = https://github.com/MatthewL246/pretendo-docker.git

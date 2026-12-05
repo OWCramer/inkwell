@@ -1,0 +1,6 @@
+[Definition]
+titleIds = 0005000010176900,0005000010176A00,0005000010162B00
+name = Core
+path = "Inkwell/Core"
+description = Base pack managed by the Inkwell launcher. Do not edit; changes are overwritten on update.
+version = 7

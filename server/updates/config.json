@@ -1,0 +1,52 @@
+{
+  "network": {
+    "name": "Inkwell",
+    "disableSslVerification": true,
+    "urls": {
+      "act": "https://account.pretendo.cc",
+      "ecs": "https://ecs.wup.shop.pretendo.cc/ecs/services/ECommerceSOAP",
+      "nus": "https://nus.c.shop.pretendo.cc/nus/services/NetUpdateSOAP",
+      "ias": "https://ias.c.shop.pretendo.cc/ias/services/IdentityAuthenticationSOAP",
+      "ccsu": "https://ccs.c.shop.pretendo.cc/ccs/download",
+      "ccs": "http://ccs.cdn.c.shop.pretendo.cc/ccs/download",
+      "idbe": "https://idbe-wup.cdn.pretendo.cc/icondata",
+      "boss": "https://npts.app.pretendo.cc/p01/tasksheet",
+      "tagaya": "https://tagaya.wup.shop.pretendo.cc/tagaya/versionlist",
+      "olv": "https://discovery.olv.pretendo.cc/v1/endpoint"
+    },
+    "proxyServer": "http://127.0.0.1:8080",
+    "accountApi": "https://api.pretendo.cc"
+  },
+  "runtime": {
+    "backend": "cemu",
+    "version": "2.6",
+    "platforms": {
+      "macos-x64": {
+        "url": "https://github.com/cemu-project/Cemu/releases/download/v2.6/cemu-2.6-macos-12-x64.dmg",
+        "kind": "dmg"
+      },
+      "windows-x64": {
+        "url": "https://github.com/cemu-project/Cemu/releases/download/v2.6/cemu-2.6-windows-x64.zip",
+        "kind": "zip"
+      },
+      "linux-x64": {
+        "url": "https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage",
+        "kind": "appimage"
+      }
+    }
+  },
+  "game": {
+    "titleIds": [
+      "0005000010176900",
+      "0005000010176A00",
+      "0005000010162B00"
+    ]
+  },
+  "news": [
+    {
+      "date": "2026-12-05",
+      "title": "Welcome to Inkwell",
+      "body": "This is the development network, running on this Mac's self-hosted server stack (server/stack)."
+    }
+  ]
+}

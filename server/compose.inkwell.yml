@@ -1,0 +1,33 @@
+# Inkwell overrides for the pretendo-docker stack (server/stack).
+#
+# Only the services Splatoon needs run by default. Everything else is moved
+# into the "extra" profile; start one with `docker compose --profile extra up -d <name>`.
+# This file is wired in through COMPOSE_FILE in stack/.env (see setup.sh).
+services:
+  miiverse-api: { profiles: [extra] }
+  juxtaposition-ui: { profiles: [extra] }
+  wiiu-chat-authentication: { profiles: [extra] }
+  wiiu-chat-secure: { profiles: [extra] }
+  super-mario-maker: { profiles: [extra] }
+  minecraft-wiiu: { profiles: [extra] }
+  pikmin-3: { profiles: [extra] }
+
+  # The stack uses floating tags; pin the ones whose newer majors break it.
+  # postgres:alpine moved to 18, which changed its data directory layout.
+  postgres:
+    image: postgres:17-alpine
+
+  # MinIO no longer publishes its official image. pgsty/minio is a
+  # community-maintained drop-in fork (chosen 2026-12-05); pinned to a release.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+
+  # Docker Desktop on macOS makes every client look like a public IP, so
+  # mitmproxy's block_global check rejects even local clients. Bind the proxy to
+  # localhost only (so it is never an open proxy) and turn the check off.
+  # Players on other machines need a different setup (see README).
+  mitmproxy-pretendo:
+    ports: !override
+      - 127.0.0.1:8080:8080
+      - 127.0.0.1:8081:8081
+    command: mitmweb --web-host 0.0.0.0 --set block_global=false

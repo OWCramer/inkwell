@@ -1,0 +1,17 @@
+# Game files are never committed or distributed
+*.wua
+*.wud
+*.wux
+*.rpx
+otp.bin
+seeprom.bin
+account.dat
+
+node_modules/
+dist/
+target/
+.cache/
+.DS_Store
+launcher/src-tauri/gen/
+*.local.json
+server/dev-online-files/
