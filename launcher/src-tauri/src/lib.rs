@@ -38,6 +38,8 @@ struct App {
     manifest_url: String,
     state: Mutex<State>,
     manifest: Mutex<Option<Manifest>>,
+    /// Why the last manifest fetch failed, shown when offline.
+    server_error: Mutex<Option<String>>,
     busy: AtomicBool,
     running: AtomicBool,
 }
@@ -67,6 +69,8 @@ struct Status {
     network_name: Option<String>,
     manifest_url: String,
     online: bool,
+    /// Why the update server couldn't be reached, when offline.
+    server_error: Option<String>,
     game_path: Option<PathBuf>,
     online_files: setup::OnlineFiles,
     /// Account signed in through the launcher.
@@ -107,6 +111,7 @@ fn emit_progress(app: &AppHandle, label: &str, done: u64, total: Option<u64>) {
 async fn load_manifest(app: &App) -> (Option<Manifest>, bool) {
     match download::fetch_text(&app.manifest_url).await.and_then(|t| Manifest::parse(&t)) {
         Ok(m) => {
+            *app.server_error.lock().unwrap() = None;
             if let Ok(json) = serde_json::to_vec_pretty(&m) {
                 let _ = std::fs::create_dir_all(&app.layout.root);
                 let _ = std::fs::write(app.manifest_cache(), json);
@@ -115,6 +120,7 @@ async fn load_manifest(app: &App) -> (Option<Manifest>, bool) {
         }
         Err(e) => {
             eprintln!("manifest fetch failed: {e:#}");
+            *app.server_error.lock().unwrap() = Some(format!("{e:#}"));
             let cached = std::fs::read_to_string(app.manifest_cache())
                 .ok()
                 .and_then(|t| Manifest::parse(&t).ok());
@@ -159,6 +165,7 @@ fn build_status(app: &App, online: bool) -> Status {
         network_name: m.as_ref().map(|m| m.network.name.clone()),
         manifest_url: app.manifest_url.clone(),
         online,
+        server_error: if online { None } else { app.server_error.lock().unwrap().clone() },
         game_path: s.game_path.clone(),
         online_files: setup::online_files(&app.layout, s.persistent_id),
         account: s.account.clone(),
@@ -485,6 +492,7 @@ pub fn run() {
                 layout,
                 manifest_url,
                 manifest: Mutex::new(None),
+                server_error: Mutex::new(None),
                 busy: AtomicBool::new(false),
                 running: AtomicBool::new(false),
             });

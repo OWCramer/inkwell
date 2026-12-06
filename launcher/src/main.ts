@@ -7,6 +7,7 @@ type Status = {
   networkName: string | null;
   manifestUrl: string;
   online: boolean;
+  serverError: string | null;
   gamePath: string | null;
   onlineFiles: { otp: boolean; seeprom: boolean; account: boolean; systemCerts: boolean };
   account: { username: string; miiName: string; pid: number; guest: boolean } | null;
@@ -46,6 +47,7 @@ function render(s: Status) {
   const conn = $("conn");
   conn.textContent = s.online ? "Online" : "Offline";
   conn.className = "pill " + (s.online ? "ok" : "warn");
+  conn.title = s.online ? "" : `Can't reach ${s.manifestUrl}${s.serverError ? `\n${s.serverError}` : ""}`;
 
   const hasGame = !!s.gamePath;
   setStep("step-game", hasGame);
@@ -79,8 +81,8 @@ function render(s: Status) {
   const upToDate = s.updatesPending.length === 0 && s.networkName !== null;
   setStep("step-updates", upToDate);
   $("updates-sub").textContent =
-    s.networkName === null
-      ? "Can't reach the update server"
+    !s.online
+      ? `Can't reach ${new URL(s.manifestUrl).host}${s.serverError ? `: ${s.serverError}` : ""}`
       : upToDate
         ? "Everything is up to date"
         : `Will install: ${s.updatesPending.join(", ")}`;
