@@ -15,6 +15,9 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use xmltree::{Element, EmitterConfig, XMLNode};
 
+use std::collections::BTreeMap;
+
+use crate::graphics::GraphicsSettings;
 use crate::manifest::{NETWORK_URL_KEYS, Network};
 use crate::paths::{Layout, MANAGED_PACK_DIR};
 
@@ -30,7 +33,14 @@ pub struct SettingsPlan<'a> {
     pub proxy_server: Option<&'a str>,
     /// Pack ids to enable (installed under graphicPacks/_managed/<id>/).
     pub packs: &'a [String],
+    pub graphics: &'a GraphicsSettings,
+    /// pack id -> (category, preset) in effect, resolved against the installed rules.txt.
+    pub presets: &'a BTreeMap<String, Vec<(String, String)>>,
 }
+
+/// Cemu `ScreenPosition`: 0 disabled, 1 top left.
+const OVERLAY_TOP_LEFT: &str = "1";
+const OVERLAY_DISABLED: &str = "0";
 
 pub fn write_network_services(layout: &Layout, network: &Network) -> Result<()> {
     let mut root = Element::new("content");
@@ -70,8 +80,17 @@ pub fn apply_settings(layout: &Layout, plan: &SettingsPlan) -> Result<()> {
     // Graphics: Vulkan. If settings.xml has no <Graphic><api>, Cemu 2.6 falls
     // back to OpenGL (0), which its macOS build can't use: it crashes as soon
     // as the game starts rendering.
+    let g = plan.graphics;
     let graphic = child_mut(&mut root, "Graphic");
     set_text(graphic, "api", GRAPHIC_API_VULKAN);
+    set_text(graphic, "VSync", &g.vsync.to_string());
+    set_text(graphic, "UpscaleFilter", &g.upscale_filter.to_string());
+    set_text(graphic, "DownscaleFilter", &g.downscale_filter.to_string());
+    set_text(graphic, "FullscreenScaling", if g.stretch { "1" } else { "0" });
+    let overlay = child_mut(graphic, "Overlay");
+    set_text(overlay, "Position", if g.show_fps { OVERLAY_TOP_LEFT } else { OVERLAY_DISABLED });
+    set_text(overlay, "FPS", "true");
+    set_text(&mut root, "fullscreen", if g.fullscreen { "true" } else { "false" });
     set_text(&mut root, "proxy_server", plan.proxy_server.unwrap_or(""));
 
     // Active account.
@@ -100,6 +119,12 @@ pub fn apply_settings(layout: &Layout, plan: &SettingsPlan) -> Result<()> {
     for id in plan.packs {
         let mut entry = Element::new("Entry");
         entry.attributes.insert("filename".into(), Layout::pack_rules_rel(id));
+        for (category, preset) in plan.presets.get(id).into_iter().flatten() {
+            let mut p = Element::new("Preset");
+            push_text(&mut p, "category", category);
+            push_text(&mut p, "preset", preset);
+            entry.children.push(XMLNode::Element(p));
+        }
         gp.children.push(XMLNode::Element(entry));
     }
 
@@ -140,7 +165,6 @@ fn write_xml(path: &Path, root: &Element) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
 
     fn layout() -> (tempfile::TempDir, Layout) {
         let d = tempfile::tempdir().unwrap();
@@ -191,7 +215,16 @@ mod tests {
         )
         .unwrap();
 
-        let plan = SettingsPlan { persistent_id: 0x8000_0001, proxy_server: Some("http://10.0.0.5:8080"), packs: &["core".into()] };
+        let graphics = GraphicsSettings { vsync: 2, show_fps: true, ..Default::default() };
+        let mut presets = BTreeMap::new();
+        presets.insert("core".to_string(), vec![("TV Resolution".to_string(), "1920x1080 (Full HD)".to_string())]);
+        let plan = SettingsPlan {
+            persistent_id: 0x8000_0001,
+            proxy_server: Some("http://10.0.0.5:8080"),
+            packs: &["core".into()],
+            graphics: &graphics,
+            presets: &presets,
+        };
         apply_settings(&l, &plan).unwrap();
         // idempotent
         apply_settings(&l, &plan).unwrap();
@@ -199,11 +232,21 @@ mod tests {
         let xml = std::fs::read_to_string(l.profile_dir().join("settings.xml")).unwrap();
         let root = Element::parse(xml.as_bytes()).unwrap();
         assert_eq!(root.get_child("console_language").unwrap().get_text().unwrap(), "1");
-        assert_eq!(
-            root.get_child("Graphic").unwrap().get_child("VSync").unwrap().get_text().unwrap(),
-            "1",
-            "other graphics settings are kept"
-        );
+        let graphic = root.get_child("Graphic").unwrap();
+        assert_eq!(graphic.get_child("VSync").unwrap().get_text().unwrap(), "2");
+        assert_eq!(graphic.get_child("Overlay").unwrap().get_child("Position").unwrap().get_text().unwrap(), "1");
+        assert_eq!(root.get_child("fullscreen").unwrap().get_text().unwrap(), "true");
+        let managed = root
+            .get_child("GraphicPack")
+            .unwrap()
+            .children
+            .iter()
+            .filter_map(|n| n.as_element())
+            .find(|e| e.attributes["filename"].contains("_managed/core"))
+            .unwrap();
+        let preset = managed.get_child("Preset").unwrap();
+        assert_eq!(preset.get_child("category").unwrap().get_text().unwrap(), "TV Resolution");
+        assert_eq!(preset.get_child("preset").unwrap().get_text().unwrap(), "1920x1080 (Full HD)");
         assert_eq!(root.get_child("proxy_server").unwrap().get_text().unwrap(), "http://10.0.0.5:8080");
         assert_eq!(root.get_child("Graphic").unwrap().get_child("api").unwrap().get_text().unwrap(), "1");
         assert_eq!(root.get_child("check_update").unwrap().get_text().unwrap(), "false");

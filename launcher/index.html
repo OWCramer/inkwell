@@ -14,7 +14,10 @@
           <span class="logo" aria-hidden="true"></span>
           <span id="network-name">Inkwell</span>
         </div>
-        <span id="conn" class="pill">Connecting…</span>
+        <div class="top-right">
+          <span id="conn" class="pill">Connecting…</span>
+          <button class="ghost" id="settings-btn">Settings</button>
+        </div>
       </header>
 
       <main class="body">
@@ -81,6 +84,51 @@
           <button type="submit" class="primary" id="auth-submit">Sign in</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="settings" class="settings">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" class="stab active" data-tab="graphics">Graphics</button>
+        <button type="button" role="tab" class="stab" data-tab="controls">Controls</button>
+      </div>
+
+      <section class="pane" data-pane="graphics">
+        <div class="grid">
+          <label class="check"><input type="checkbox" id="g-fullscreen" /> Fullscreen</label>
+          <label class="check"><input type="checkbox" id="g-fps" /> Show FPS</label>
+          <label class="check"><input type="checkbox" id="g-stretch" /> Stretch to fill the screen</label>
+          <label>VSync
+            <select id="g-vsync"><option value="0">Off</option><option value="1">On</option><option value="2">Triple buffering</option></select>
+          </label>
+          <label>Upscaling filter
+            <select id="g-up"><option value="0">Bilinear</option><option value="1">Bicubic</option><option value="2">Bicubic (sharp)</option><option value="3">Nearest neighbour</option></select>
+          </label>
+          <label>Downscaling filter
+            <select id="g-down"><option value="0">Bilinear</option><option value="1">Bicubic</option><option value="2">Bicubic (sharp)</option><option value="3">Nearest neighbour</option></select>
+          </label>
+        </div>
+        <div id="g-packs"></div>
+      </section>
+
+      <section class="pane" data-pane="controls" hidden>
+        <p class="hint">Plug in any controller. It plays as a Wii U GamePad, laid out like a Switch controller.
+          Click an input, then press a button or move a stick to change it.</p>
+        <div id="c-pads" class="pads"></div>
+        <div class="grid">
+          <label class="check"><input type="checkbox" id="c-motion" /> Gyro aiming (controllers with motion sensors)</label>
+          <label>Rumble <input type="range" id="c-rumble" min="0" max="1" step="0.05" /></label>
+          <label>Stick deadzone <input type="range" id="c-deadzone" min="0" max="0.5" step="0.01" /></label>
+        </div>
+        <div id="c-binds" class="binds"></div>
+        <button type="button" class="link" id="c-reset">Reset to default layout</button>
+      </section>
+
+      <p id="settings-error" class="error" hidden></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="ghost" id="settings-cancel">Cancel</button>
+        <button type="button" class="primary" id="settings-save">Save</button>
+      </div>
     </dialog>
   </body>
 </html>

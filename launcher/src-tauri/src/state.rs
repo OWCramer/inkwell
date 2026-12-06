@@ -25,6 +25,11 @@ pub struct State {
     /// Account signed in through the launcher, if any.
     #[serde(default)]
     pub account: Option<crate::account::AccountInfo>,
+    /// Display and graphic pack settings chosen in the launcher.
+    #[serde(default)]
+    pub graphics: crate::graphics::GraphicsSettings,
+    #[serde(default)]
+    pub controls: crate::controls::ControlSettings,
 }
 
 impl Default for State {
@@ -35,6 +40,8 @@ impl Default for State {
             runtime_installed: None,
             packs: BTreeMap::new(),
             account: None,
+            graphics: Default::default(),
+            controls: Default::default(),
         }
     }
 }

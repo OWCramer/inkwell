@@ -1,3 +1,7 @@
 [submodule "server/stack"]
 	path = server/stack
 	url = https://github.com/MatthewL246/pretendo-docker.git
+[submodule "runtime/cemu"]
+	path = runtime/cemu
+	url = https://github.com/OWCramer/inkwell-runtime.git
+	branch = inkwell

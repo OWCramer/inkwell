@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { initSettings } from "./settings";
 
 type Status = {
   networkName: string | null;
@@ -290,6 +291,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     t.addEventListener("click", () => setMode(t.dataset.mode as Mode)),
   );
   $("play").addEventListener("click", play);
+  initSettings();
   await listen<{ label: string; done: number; total: number | null }>("progress", (e) =>
     setProgress(e.payload.label, e.payload.done, e.payload.total),
   );

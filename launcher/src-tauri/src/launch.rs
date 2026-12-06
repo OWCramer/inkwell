@@ -1,4 +1,4 @@
-//! Starts the bundled emulator straight into the game, fullscreen.
+//! Starts the bundled emulator straight into the game.
 
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::paths::Layout;
 
-pub fn spawn_game(layout: &Layout, game: &Path, persistent_id: u32) -> Result<Child> {
+pub fn spawn_game(layout: &Layout, game: &Path, persistent_id: u32, fullscreen: bool) -> Result<Child> {
     let exe = layout.emulator_exe();
     if !exe.exists() {
         bail!("the game runtime is not installed yet");
@@ -16,10 +16,11 @@ pub fn spawn_game(layout: &Layout, game: &Path, persistent_id: u32) -> Result<Ch
         bail!("your game dump was moved or deleted: {}", game.display());
     }
     let mut cmd = Command::new(&exe);
-    cmd.arg("--game")
-        .arg(game)
-        .arg("--fullscreen")
-        .arg("--account")
+    cmd.arg("--game").arg(game);
+    if fullscreen {
+        cmd.arg("--fullscreen");
+    }
+    cmd.arg("--account")
         .arg(format!("{persistent_id:08x}"))
         .current_dir(layout.runtime_dir())
         .stdin(Stdio::null());

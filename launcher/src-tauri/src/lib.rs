@@ -4,7 +4,9 @@
 
 mod account;
 mod archive;
+mod controls;
 mod download;
+mod graphics;
 mod injector;
 mod launch;
 mod manifest;
@@ -233,6 +235,79 @@ async fn finish_sign_in(
     Ok(build_status(app, true))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PackGraphics {
+    id: String,
+    name: String,
+    categories: Vec<graphics::CategoryView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphicsView {
+    settings: graphics::GraphicsSettings,
+    /// Installed packs that offer presets. Empty until the first update has run.
+    packs: Vec<PackGraphics>,
+}
+
+/// Presets of every installed pack, resolved against the player's choices.
+fn pack_graphics(app: &App, settings: &graphics::GraphicsSettings) -> Vec<PackGraphics> {
+    let m = app.manifest.lock().unwrap().clone();
+    let Some(m) = m else { return Vec::new() };
+    m.packs
+        .iter()
+        .filter_map(|p| {
+            let rules = std::fs::read_to_string(app.layout.managed_packs_dir().join(&p.id).join("rules.txt")).ok()?;
+            let categories = graphics::resolve(&graphics::parse_presets(&rules), settings.presets.get(&p.id));
+            (!categories.is_empty()).then(|| PackGraphics { id: p.id.clone(), name: p.name.clone(), categories })
+        })
+        .collect()
+}
+
+fn graphics_view(app: &App) -> GraphicsView {
+    let settings = app.snapshot().graphics;
+    GraphicsView { packs: pack_graphics(app, &settings), settings }
+}
+
+#[tauri::command]
+fn get_graphics(app: TauriState<'_, App>) -> GraphicsView {
+    graphics_view(&app)
+}
+
+#[tauri::command]
+fn set_graphics(app: TauriState<'_, App>, settings: graphics::GraphicsSettings) -> Result<GraphicsView, String> {
+    ensure_not_running(&app)?;
+    app.update_state(|s| s.graphics = settings.clamp())?;
+    Ok(graphics_view(&app))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ControlsView {
+    settings: controls::ControlSettings,
+    /// (GamePad input, physical input or "") in display order.
+    bindings: Vec<(String, String)>,
+}
+
+fn controls_view(app: &App) -> ControlsView {
+    let settings = app.snapshot().controls;
+    ControlsView { bindings: settings.bindings(), settings }
+}
+
+#[tauri::command]
+fn get_controls(app: TauriState<'_, App>) -> ControlsView {
+    controls_view(&app)
+}
+
+#[tauri::command]
+fn set_controls(app: TauriState<'_, App>, settings: controls::ControlSettings) -> Result<ControlsView, String> {
+    ensure_not_running(&app)?;
+    let settings = settings.validate().map_err(err)?;
+    app.update_state(|s| s.controls = settings)?;
+    Ok(controls_view(&app))
+}
+
 fn ensure_not_running(app: &App) -> Result<(), String> {
     if app.running.load(Ordering::SeqCst) {
         return Err("close the game first".into());
@@ -354,6 +429,10 @@ async fn prepare_and_launch(handle: &AppHandle, app: &App) -> Result<(), String>
 
     emit_progress(handle, "Connecting to the network", 0, None);
     let pack_ids: Vec<String> = m.packs.iter().map(|p| p.id.clone()).collect();
+    let presets = pack_graphics(app, &s.graphics)
+        .into_iter()
+        .map(|p| (p.id, p.categories.into_iter().map(|c| (c.name, c.selected)).collect()))
+        .collect();
     injector::write_network_services(&app.layout, &m.network).map_err(err)?;
     injector::apply_settings(
         &app.layout,
@@ -361,12 +440,16 @@ async fn prepare_and_launch(handle: &AppHandle, app: &App) -> Result<(), String>
             persistent_id: s.persistent_id,
             proxy_server: m.network.proxy_server.as_deref(),
             packs: &pack_ids,
+            graphics: &s.graphics,
+            presets: &presets,
         },
     )
     .map_err(err)?;
 
+    controls::write_profile(&app.layout, &s.controls).map_err(err)?;
+
     emit_progress(handle, "Starting", 0, None);
-    let mut child = launch::spawn_game(&app.layout, &game, s.persistent_id).map_err(err)?;
+    let mut child = launch::spawn_game(&app.layout, &game, s.persistent_id, s.graphics.fullscreen).map_err(err)?;
     app.running.store(true, Ordering::SeqCst);
     if let Some(w) = handle.get_webview_window("main") {
         let _ = w.hide();
@@ -412,6 +495,10 @@ pub fn run() {
             sign_up,
             sign_out,
             play_as_guest,
+            get_graphics,
+            set_graphics,
+            get_controls,
+            set_controls,
             play
         ])
         .run(tauri::generate_context!())
@@ -450,7 +537,7 @@ mod e2e {
 
         injector::write_network_services(&layout, &m.network).unwrap();
         let ids: Vec<String> = m.packs.iter().map(|p| p.id.clone()).collect();
-        injector::apply_settings(&layout, &injector::SettingsPlan { persistent_id: 0x8000_0001, proxy_server: m.network.proxy_server.as_deref(), packs: &ids }).unwrap();
+        injector::apply_settings(&layout, &injector::SettingsPlan { persistent_id: 0x8000_0001, proxy_server: m.network.proxy_server.as_deref(), packs: &ids, graphics: &Default::default(), presets: &Default::default() }).unwrap();
         println!("profile at {}", layout.profile_dir().display());
         for f in ["settings.xml", "network_services.xml"] {
             println!("--- {f}\n{}", std::fs::read_to_string(layout.profile_dir().join(f)).unwrap());

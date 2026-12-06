@@ -88,6 +88,29 @@ button.ghost:hover { border-color: var(--accent-2); }
 .play:hover:not(:disabled) { transform: scale(1.04) rotate(-1deg); }
 .play:disabled { filter: grayscale(1) brightness(0.55); cursor: default; }
 
+/* settings */
+.top-right { display: flex; align-items: center; gap: 10px; }
+dialog.settings { width: 640px; max-height: 86vh; overflow: auto; }
+.stab { flex: 1; padding: 8px; background: transparent; color: var(--muted); font-weight: 600; }
+.stab.active { background: var(--panel-2); color: var(--text); }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-bottom: 8px; }
+dialog label.check { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 13px; }
+dialog label.check input { width: auto; margin: 0; display: inline; }
+dialog select {
+  display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font: inherit; font-size: 13px;
+  color: var(--text); background: var(--bg); border: 1px solid #3a3550; border-radius: 8px;
+}
+dialog input[type=range] { padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
+.pack-title { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+.pads { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.pad { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel-2); }
+.pad.ok { color: var(--ok); }
+.binds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px; margin: 6px 0 10px; }
+.bind { display: flex; justify-content: space-between; align-items: center; font-size: 13px; padding: 3px 0; }
+.bind button { min-width: 110px; padding: 4px 8px; background: var(--bg); border: 1px solid #3a3550; font-size: 12px; }
+.bind button.listening { border-color: var(--accent); color: var(--accent); }
+.bind button.changed { color: var(--accent-2); }
+
 /* sign-in dialog */
 dialog {
   width: 400px; border: 0; border-radius: 16px; padding: 22px;
