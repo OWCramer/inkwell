@@ -19,18 +19,18 @@
   },
   "runtime": {
     "backend": "cemu",
-    "version": "2.6",
+    "version": "2.6-inkwell.1",
     "platforms": {
       "macos-x64": {
-        "url": "https://github.com/cemu-project/Cemu/releases/download/v2.6/cemu-2.6-macos-12-x64.dmg",
+        "url": "https://github.com/OWCramer/inkwell-runtime/releases/download/inkwell-v2.6.0/inkwell-runtime-macos-x64.dmg",
         "kind": "dmg"
       },
       "windows-x64": {
-        "url": "https://github.com/cemu-project/Cemu/releases/download/v2.6/cemu-2.6-windows-x64.zip",
+        "url": "https://github.com/OWCramer/inkwell-runtime/releases/download/inkwell-v2.6.0/inkwell-runtime-windows-x64.zip",
         "kind": "zip"
       },
       "linux-x64": {
-        "url": "https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage",
+        "url": "https://github.com/OWCramer/inkwell-runtime/releases/download/inkwell-v2.6.0/inkwell-runtime-linux-x64.AppImage",
         "kind": "appimage"
       }
     }
