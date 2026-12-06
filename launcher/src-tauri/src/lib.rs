@@ -14,6 +14,7 @@ mod manifest;
 mod packs;
 mod paths;
 mod runtime;
+mod savedata;
 mod setup;
 mod state;
 
@@ -316,6 +317,47 @@ fn set_controls(app: TauriState<'_, App>, settings: controls::ControlSettings) -
     Ok(controls_view(&app))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LoadoutView {
+    loadout: savedata::Loadout,
+    /// Weapon and gear lists from the network (catalog.json), None if never fetched.
+    catalog: Option<serde_json::Value>,
+    sub_abilities: Vec<&'static str>,
+}
+
+/// The network's weapon/gear catalog; falls back to the last good copy.
+async fn load_catalog(app: &App) -> Option<serde_json::Value> {
+    let cache = app.layout.root.join("catalog.cache.json");
+    let fresh = async {
+        let url = manifest::resolve_url(&app.manifest_url, "catalog.json").ok()?;
+        let text = download::fetch_text(url.as_str()).await.ok()?;
+        serde_json::from_str::<serde_json::Value>(&text).ok()
+    }
+    .await;
+    if let Some(v) = &fresh {
+        let _ = std::fs::write(&cache, v.to_string());
+        return fresh;
+    }
+    std::fs::read_to_string(cache).ok().and_then(|t| serde_json::from_str(&t).ok())
+}
+
+#[tauri::command]
+async fn get_loadout(app: TauriState<'_, App>) -> Result<LoadoutView, String> {
+    Ok(LoadoutView {
+        loadout: app.snapshot().loadout,
+        catalog: load_catalog(&app).await,
+        sub_abilities: savedata::SUB_ABILITIES.to_vec(),
+    })
+}
+
+#[tauri::command]
+fn set_loadout(app: TauriState<'_, App>, loadout: savedata::Loadout) -> Result<(), String> {
+    ensure_not_running(&app)?;
+    loadout.validate().map_err(err)?;
+    app.update_state(|s| s.loadout = loadout)
+}
+
 fn ensure_not_running(app: &App) -> Result<(), String> {
     if app.running.load(Ordering::SeqCst) {
         return Err("close the game first".into());
@@ -455,6 +497,8 @@ async fn prepare_and_launch(handle: &AppHandle, app: &App) -> Result<(), String>
     .map_err(err)?;
 
     controls::write_profile(&app.layout, &s.controls).map_err(err)?;
+    savedata::write_loadout(&app.layout.mlc_dir(), s.persistent_id, &s.loadout)
+        .map_err(|e| format!("couldn't set your loadout: {e:#}"))?;
 
     emit_progress(handle, "Starting", 0, None);
     let mut child = launch::spawn_game(&app.layout, &game, s.persistent_id, s.graphics.fullscreen).map_err(err)?;
@@ -510,6 +554,8 @@ pub fn run() {
             set_graphics,
             get_controls,
             set_controls,
+            get_loadout,
+            set_loadout,
             play,
             selfupdate::check_launcher_update,
             selfupdate::install_launcher_update

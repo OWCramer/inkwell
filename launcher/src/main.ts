@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { initSettings } from "./settings";
+import { renderLoadout } from "./loadout";
 
 type Status = {
   networkName: string | null;
@@ -299,6 +300,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   );
   await listen("game-exited", () => refresh());
   await refresh();
+  renderLoadout($("loadout"), setError);
   checkLauncherUpdate();
 });
 

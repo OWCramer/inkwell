@@ -1,0 +1,2591 @@
+{
+ "gameVersion": 0,
+ "weapons": [
+  {
+   "id": 1010,
+   "key": "Shot_First00",
+   "name": "Splattershot Jr.",
+   "main": "Shot_First_00",
+   "sub": "Splat Bomb",
+   "special": "Bubbler"
+  },
+  {
+   "id": 1040,
+   "key": "Shot_Normal00",
+   "name": "Splattershot",
+   "main": "Shot_Normal_00",
+   "sub": "Burst Bomb",
+   "special": "Bomb Rush"
+  },
+  {
+   "id": 1011,
+   "key": "Shot_First01",
+   "name": "Custom Splattershot Jr.",
+   "main": "Shot_First_01",
+   "sub": "Disruptor",
+   "special": "Echolocator"
+  },
+  {
+   "id": 2010,
+   "key": "Roller_Normal00",
+   "name": "Splat Roller",
+   "main": "Roller_Normal_00",
+   "sub": "Suction Bomb",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 4010,
+   "key": "Charge_Normal00",
+   "name": "Splat Charger",
+   "main": "Charge_Normal_00",
+   "sub": "Splat Bomb",
+   "special": "Bomb Rush"
+  },
+  {
+   "id": 1045,
+   "key": "Shot_NormalH",
+   "name": "Hero Shot Replica",
+   "main": "Shot_Normal_H",
+   "sub": "Burst Bomb",
+   "special": "Bomb Rush"
+  },
+  {
+   "id": 2015,
+   "key": "Roller_NormalH",
+   "name": "Hero Roller Replica",
+   "main": "Roller_Normal_H",
+   "sub": "Suction Bomb",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 4015,
+   "key": "Charge_NormalH",
+   "name": "Hero Charger Replica",
+   "main": "Charge_Normal_H",
+   "sub": "Splat Bomb",
+   "special": "Bomb Rush"
+  },
+  {
+   "id": 1041,
+   "key": "Shot_Normal01",
+   "name": "Tentatek Splattershot",
+   "main": "Shot_Normal_01",
+   "sub": "Suction Bomb",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 4011,
+   "key": "Charge_Normal01",
+   "name": "Kelp Splat Charger",
+   "main": "Charge_Normal_01",
+   "sub": "Sprinkler",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 1050,
+   "key": "Shot_Gravity00",
+   "name": ".52 Gal",
+   "main": "Shot_Gravity_00",
+   "sub": "Splash Wall",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 1060,
+   "key": "Shot_QuickMiddle00",
+   "name": "N-ZAP '85",
+   "main": "Shot_QuickMiddle_00",
+   "sub": "Splat Bomb",
+   "special": "Echolocator"
+  },
+  {
+   "id": 4000,
+   "key": "Charge_Quick00",
+   "name": "Classic Squiffer",
+   "main": "Charge_Quick_00",
+   "sub": "Point Sensor",
+   "special": "Bubbler"
+  },
+  {
+   "id": 2011,
+   "key": "Roller_Normal01",
+   "name": "Krak-On Splat Roller",
+   "main": "Roller_Normal_01",
+   "sub": "Squid Beakon",
+   "special": "Kraken"
+  },
+  {
+   "id": 1030,
+   "key": "Shot_Blaze00",
+   "name": "Aerospray MG",
+   "main": "Shot_Blaze_00",
+   "sub": "Seeker",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 1020,
+   "key": "Shot_Precision00",
+   "name": "Splash-o-matic",
+   "main": "Shot_Precision_00",
+   "sub": "Suction Bomb",
+   "special": "Bomb Rush"
+  },
+  {
+   "id": 1100,
+   "key": "Shot_Long00",
+   "name": "Jet Squelcher",
+   "main": "Shot_Long_00",
+   "sub": "Splash Wall",
+   "special": "Inkstrike"
+  },
+  {
+   "id": 2030,
+   "key": "Roller_BrushMini00",
+   "name": "Inkbrush",
+   "main": "Roller_BrushMini_00",
+   "sub": "Sprinkler",
+   "special": "Inkstrike"
+  },
+  {
+   "id": 1061,
+   "key": "Shot_QuickMiddle01",
+   "name": "N-ZAP '89",
+   "main": "Shot_QuickMiddle_01",
+   "sub": "Sprinkler",
+   "special": "Inkstrike"
+  },
+  {
+   "id": 1120,
+   "key": "Shot_ExpMiddle00",
+   "name": "Blaster",
+   "main": "Shot_ExplosionMiddle_00",
+   "sub": "Disruptor",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 1160,
+   "key": "Shot_TripleQuick00",
+   "name": "L-3 Nozzlenose",
+   "main": "Shot_TripleQuick_00",
+   "sub": "Disruptor",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 1021,
+   "key": "Shot_Precision01",
+   "name": "Neo Splash-o-matic",
+   "main": "Shot_Precision_01",
+   "sub": "Burst Bomb",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 1070,
+   "key": "Shot_Expert00",
+   "name": "Splattershot Pro",
+   "main": "Shot_Expert_00",
+   "sub": "Splat Bomb",
+   "special": "Inkstrike"
+  },
+  {
+   "id": 2000,
+   "key": "Roller_Compact00",
+   "name": "Carbon Roller",
+   "main": "Roller_Compact_00",
+   "sub": "Burst Bomb",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 1170,
+   "key": "Shot_TripleMiddle00",
+   "name": "H-3 Nozzlenose",
+   "main": "Shot_TripleMiddle_00",
+   "sub": "Suction Bomb",
+   "special": "Echolocator"
+  },
+  {
+   "id": 1051,
+   "key": "Shot_Gravity01",
+   "name": ".52 Gal Deco",
+   "main": "Shot_Gravity_01",
+   "sub": "Seeker",
+   "special": "Inkstrike"
+  },
+  {
+   "id": 4001,
+   "key": "Charge_Quick01",
+   "name": "New Squiffer",
+   "main": "Charge_Quick_01",
+   "sub": "Ink Mine",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 2031,
+   "key": "Roller_BrushMini01",
+   "name": "Inkbrush Nouveau",
+   "main": "Roller_BrushMini_01",
+   "sub": "Ink Mine",
+   "special": "Bubbler"
+  },
+  {
+   "id": 1110,
+   "key": "Shot_ExpShort00",
+   "name": "Luna Blaster",
+   "main": "Shot_ExplosionShort_00",
+   "sub": "Ink Mine",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 1080,
+   "key": "Shot_Heavy00",
+   "name": ".96 Gal",
+   "main": "Shot_Heavy_00",
+   "sub": "Sprinkler",
+   "special": "Echolocator"
+  },
+  {
+   "id": 2040,
+   "key": "Roller_BrushNormal00",
+   "name": "Octobrush",
+   "main": "Roller_BrushNormal_00",
+   "sub": "Squid Beakon",
+   "special": "Kraken"
+  },
+  {
+   "id": 1000,
+   "key": "Shot_Short00",
+   "name": "Sploosh-o-matic",
+   "main": "Shot_Short_00",
+   "sub": "Squid Beakon",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 4020,
+   "key": "Charge_NormalScp00",
+   "name": "Splatterscope",
+   "main": "Charge_NormalScope_00",
+   "sub": "Splat Bomb",
+   "special": "Bomb Rush"
+  },
+  {
+   "id": 1031,
+   "key": "Shot_Blaze01",
+   "name": "Aerospray RG",
+   "main": "Shot_Blaze_01",
+   "sub": "Ink Mine",
+   "special": "Inkstrike"
+  },
+  {
+   "id": 1161,
+   "key": "Shot_TripleQuick01",
+   "name": "L-3 Nozzlenose D",
+   "main": "Shot_TripleQuick_01",
+   "sub": "Burst Bomb",
+   "special": "Kraken"
+  },
+  {
+   "id": 2001,
+   "key": "Roller_Compact01",
+   "name": "Carbon Roller Deco",
+   "main": "Roller_Compact_01",
+   "sub": "Seeker",
+   "special": "Bomb Rush"
+  },
+  {
+   "id": 1140,
+   "key": "Shot_ExpLight00",
+   "name": "Rapid Blaster",
+   "main": "Shot_ExplosionLight_00",
+   "sub": "Ink Mine",
+   "special": "Bubbler"
+  },
+  {
+   "id": 1081,
+   "key": "Shot_Heavy01",
+   "name": ".96 Gal Deco",
+   "main": "Shot_Heavy_01",
+   "sub": "Splash Wall",
+   "special": "Kraken"
+  },
+  {
+   "id": 1130,
+   "key": "Shot_ExpLong00",
+   "name": "Range Blaster",
+   "main": "Shot_ExplosionLong_00",
+   "sub": "Splash Wall",
+   "special": "Inkstrike"
+  },
+  {
+   "id": 1171,
+   "key": "Shot_TripleMiddle01",
+   "name": "H-3 Nozzlenose D",
+   "main": "Shot_TripleMiddle_01",
+   "sub": "Point Sensor",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 1101,
+   "key": "Shot_Long01",
+   "name": "Custom Jet Squelcher",
+   "main": "Shot_Long_01",
+   "sub": "Burst Bomb",
+   "special": "Kraken"
+  },
+  {
+   "id": 2020,
+   "key": "Roller_Heavy00",
+   "name": "Dynamo Roller",
+   "main": "Roller_Heavy_00",
+   "sub": "Sprinkler",
+   "special": "Echolocator"
+  },
+  {
+   "id": 4050,
+   "key": "Charge_Light00",
+   "name": "Bamboozler 14 Mk I",
+   "main": "Charge_Light_00",
+   "sub": "Splash Wall",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 1111,
+   "key": "Shot_ExpShort01",
+   "name": "Luna Blaster Neo",
+   "main": "Shot_ExplosionShort_01",
+   "sub": "Splat Bomb",
+   "special": "Bomb Rush"
+  },
+  {
+   "id": 1090,
+   "key": "Shot_QuickLong00",
+   "name": "Dual Squelcher",
+   "main": "Shot_QuickLong_00",
+   "sub": "Splat Bomb",
+   "special": "Echolocator"
+  },
+  {
+   "id": 1150,
+   "key": "Shot_ExpLightLong00",
+   "name": "Rapid Blaster Pro",
+   "main": "Shot_ExplosionLightLong_00",
+   "sub": "Seeker",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 2041,
+   "key": "Roller_BrushNormal01",
+   "name": "Octobrush Nouveau",
+   "main": "Roller_BrushNormal_01",
+   "sub": "Splat Bomb",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 1121,
+   "key": "Shot_ExpMiddle01",
+   "name": "Custom Blaster",
+   "main": "Shot_ExplosionMiddle_01",
+   "sub": "Point Sensor",
+   "special": "Bubbler"
+  },
+  {
+   "id": 4021,
+   "key": "Charge_NormalScp01",
+   "name": "Kelp Splatterscope",
+   "main": "Charge_NormalScope_01",
+   "sub": "Sprinkler",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 4051,
+   "key": "Charge_Light01",
+   "name": "Bamboozler 14 Mk II",
+   "main": "Charge_Light_01",
+   "sub": "Disruptor",
+   "special": "Echolocator"
+  },
+  {
+   "id": 1131,
+   "key": "Shot_ExpLong01",
+   "name": "Custom Range Blaster",
+   "main": "Shot_ExplosionLong_01",
+   "sub": "Splat Bomb",
+   "special": "Kraken"
+  },
+  {
+   "id": 4030,
+   "key": "Charge_Long00",
+   "name": "E-liter 3K",
+   "main": "Charge_Long_00",
+   "sub": "Burst Bomb",
+   "special": "Echolocator"
+  },
+  {
+   "id": 1091,
+   "key": "Shot_QuickLong01",
+   "name": "Custom Dual Squelcher",
+   "main": "Shot_QuickLong_01",
+   "sub": "Squid Beakon",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 1001,
+   "key": "Shot_Short01",
+   "name": "Neo Sploosh-o-matic",
+   "main": "Shot_Short_01",
+   "sub": "Point Sensor",
+   "special": "Kraken"
+  },
+  {
+   "id": 1141,
+   "key": "Shot_ExpLight01",
+   "name": "Rapid Blaster Deco",
+   "main": "Shot_ExplosionLight_01",
+   "sub": "Suction Bomb",
+   "special": "Bomb Rush"
+  },
+  {
+   "id": 4031,
+   "key": "Charge_Long01",
+   "name": "Custom E-liter 3K",
+   "main": "Charge_Long_01",
+   "sub": "Squid Beakon",
+   "special": "Kraken"
+  },
+  {
+   "id": 4040,
+   "key": "Charge_LongScp00",
+   "name": "E-liter 3K Scope",
+   "main": "Charge_LongScope_00",
+   "sub": "Burst Bomb",
+   "special": "Echolocator"
+  },
+  {
+   "id": 1071,
+   "key": "Shot_Expert01",
+   "name": "Forge Splattershot Pro",
+   "main": "Shot_Expert_01",
+   "sub": "Point Sensor",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 2021,
+   "key": "Roller_Heavy01",
+   "name": "Gold Dynamo Roller",
+   "main": "Roller_Heavy_01",
+   "sub": "Splat Bomb",
+   "special": "Inkstrike"
+  },
+  {
+   "id": 4041,
+   "key": "Charge_LongScp01",
+   "name": "Custom E-liter 3K Scope",
+   "main": "Charge_LongScope_01",
+   "sub": "Squid Beakon",
+   "special": "Kraken"
+  },
+  {
+   "id": 1151,
+   "key": "Shot_ExpLightLong01",
+   "name": "Rapid Blaster Pro Deco",
+   "main": "Shot_ExplosionLightLong_01",
+   "sub": "Disruptor",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 3000,
+   "key": "BigBall_Strong00",
+   "name": "Bloblobber",
+   "main": "Roller_SpecAdjust01",
+   "sub": "Splash Wall",
+   "special": "Inkstrike"
+  },
+  {
+   "id": 3001,
+   "key": "BigBall_Strong01",
+   "name": "スーパーバケッツMK2(仮)",
+   "main": "Roller_SpecAdjust01",
+   "sub": "Splash Wall",
+   "special": "Inkstrike"
+  },
+  {
+   "id": 3010,
+   "key": "BigBall_Diffusion00",
+   "name": "Triple Bloblobber",
+   "main": "Roller_SpecAdjust02",
+   "sub": "Point Sensor",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 3011,
+   "key": "BigBall_Diffusion01",
+   "name": "トリプルバケッツMK2(仮)",
+   "main": "Roller_SpecAdjust02",
+   "sub": "Point Sensor",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 3020,
+   "key": "BigBall_Launcher00",
+   "name": "Bomlobber",
+   "main": "Roller_SpecAdjust02",
+   "sub": "Point Sensor",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 3021,
+   "key": "BigBall_Launcher01",
+   "name": "ボンバーバケッツMK2(仮)",
+   "main": "Roller_SpecAdjust02",
+   "sub": "Point Sensor",
+   "special": "Killer Wail"
+  },
+  {
+   "id": 5000,
+   "key": "Gatling_Standard00",
+   "name": "Gatling_Standard00(仮)",
+   "main": "Charge_Light_00",
+   "sub": "Splat Bomb",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 5001,
+   "key": "Gatling_Standard00",
+   "name": "Gatling_Standard00(仮)",
+   "main": "Charge_Light_01",
+   "sub": "Splat Bomb",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 5010,
+   "key": "Gatling_Hyper00",
+   "name": "Gatling_Hyper00(仮)",
+   "main": "Charge_Light_00",
+   "sub": "Splat Bomb",
+   "special": "Inkzooka"
+  },
+  {
+   "id": 5011,
+   "key": "Gatling_Hyper01",
+   "name": "Gatling_Hyper01(仮)",
+   "main": "Charge_Light_01",
+   "sub": "Splat Bomb",
+   "special": "Inkzooka"
+  }
+ ],
+ "gear": {
+  "head": [
+   {
+    "id": 1,
+    "key": "First",
+    "name": "White Headband",
+    "brand": "SquidForce",
+    "ability": "Ink Recovery Up",
+    "rarity": 0
+   },
+   {
+    "id": 1000,
+    "key": "CAP000",
+    "name": "Urchins Cap",
+    "brand": "Skalop",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 1001,
+    "key": "CAP001",
+    "name": "Lightweight Cap",
+    "brand": "Inkline",
+    "ability": "Swim Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 1002,
+    "key": "CAP002",
+    "name": "Takoroka Mesh",
+    "brand": "Takoroka",
+    "ability": "Defense Up",
+    "rarity": 0
+   },
+   {
+    "id": 1003,
+    "key": "CAP003",
+    "name": "Streetstyle Cap",
+    "brand": "Skalop",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 0
+   },
+   {
+    "id": 1004,
+    "key": "CAP004",
+    "name": "Squid-Stitch Cap",
+    "brand": "Skalop",
+    "ability": "Opening Gambit",
+    "rarity": 2
+   },
+   {
+    "id": 1005,
+    "key": "CAP005",
+    "name": "Squidvader Cap",
+    "brand": "Skalop",
+    "ability": "Special Charge Up",
+    "rarity": 1
+   },
+   {
+    "id": 1006,
+    "key": "CAP006",
+    "name": "Camo Mesh",
+    "brand": "Firefin",
+    "ability": "Swim Speed Up",
+    "rarity": 1
+   },
+   {
+    "id": 1007,
+    "key": "CAP007",
+    "name": "Five-Panel Cap",
+    "brand": "Zekko",
+    "ability": "Comeback",
+    "rarity": 1
+   },
+   {
+    "id": 1008,
+    "key": "CAP008",
+    "name": "Zekko Mesh",
+    "brand": "Zekko",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 1009,
+    "key": "CAP009",
+    "name": "Backwards Cap",
+    "brand": "Zekko",
+    "ability": "Quick Respawn",
+    "rarity": 0
+   },
+   {
+    "id": 1010,
+    "key": "CAP010",
+    "name": "Two-Stripe Mesh",
+    "brand": "Krak-On",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 1011,
+    "key": "CAP011",
+    "name": "Jet Cap",
+    "brand": "Firefin",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 1012,
+    "key": "CAP012",
+    "name": "キャップ012",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 1013,
+    "key": "CAP013",
+    "name": "キャップ013",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 2000,
+    "key": "NCP000",
+    "name": "Bobble Hat",
+    "brand": "Splash Mob",
+    "ability": "Quick Super Jump",
+    "rarity": 1
+   },
+   {
+    "id": 2001,
+    "key": "NCP001",
+    "name": "Short Beanie",
+    "brand": "Inkline",
+    "ability": "Ink Saver (Main)",
+    "rarity": 0
+   },
+   {
+    "id": 2002,
+    "key": "NCP002",
+    "name": "Striped Beanie",
+    "brand": "Splash Mob",
+    "ability": "Opening Gambit",
+    "rarity": 1
+   },
+   {
+    "id": 2003,
+    "key": "NCP003",
+    "name": "Sporty Bobble Hat",
+    "brand": "Skalop",
+    "ability": "Tenacity",
+    "rarity": 0
+   },
+   {
+    "id": 2004,
+    "key": "NCP004",
+    "name": "ニットキャップ004",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 2005,
+    "key": "NCP005",
+    "name": "ニットキャップ005",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 3000,
+    "key": "EYE000",
+    "name": "Retro Specs",
+    "brand": "Splash Mob",
+    "ability": "Quick Respawn",
+    "rarity": 0
+   },
+   {
+    "id": 3001,
+    "key": "EYE001",
+    "name": "Splash Goggles",
+    "brand": "Forge",
+    "ability": "Defense Up",
+    "rarity": 1
+   },
+   {
+    "id": 3002,
+    "key": "EYE002",
+    "name": "Pilot Goggles",
+    "brand": "Forge",
+    "ability": "Bomb Range Up",
+    "rarity": 2
+   },
+   {
+    "id": 3003,
+    "key": "EYE003",
+    "name": "Tinted Shades",
+    "brand": "Zekko",
+    "ability": "Last-Ditch Effort",
+    "rarity": 0
+   },
+   {
+    "id": 3004,
+    "key": "EYE004",
+    "name": "Black Arrowbands",
+    "brand": "Zekko",
+    "ability": "Tenacity",
+    "rarity": 1
+   },
+   {
+    "id": 3005,
+    "key": "EYE005",
+    "name": "Snorkel Mask",
+    "brand": "Forge",
+    "ability": "Damage Up",
+    "rarity": 1
+   },
+   {
+    "id": 3006,
+    "key": "EYE006",
+    "name": "White Arrowbands",
+    "brand": "Zekko",
+    "ability": "Special Duration Up",
+    "rarity": 2
+   },
+   {
+    "id": 3007,
+    "key": "EYE007",
+    "name": "Fake Contacts",
+    "brand": "Tentatek",
+    "ability": "Special Charge Up",
+    "rarity": 1
+   },
+   {
+    "id": 3008,
+    "key": "EYE008",
+    "name": "EYE008",
+    "brand": "Rockenberg",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 4000,
+    "key": "HAT000",
+    "name": "Safari Hat",
+    "brand": "Forge",
+    "ability": "Last-Ditch Effort",
+    "rarity": 1
+   },
+   {
+    "id": 4001,
+    "key": "HAT001",
+    "name": "Jungle Hat",
+    "brand": "Firefin",
+    "ability": "Ink Saver (Main)",
+    "rarity": 2
+   },
+   {
+    "id": 4002,
+    "key": "HAT002",
+    "name": "Camping Hat",
+    "brand": "Inkline",
+    "ability": "Special Duration Up",
+    "rarity": 0
+   },
+   {
+    "id": 4003,
+    "key": "HAT003",
+    "name": "ハット003",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 4004,
+    "key": "HAT004",
+    "name": "ハット004",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 5000,
+    "key": "HDP000",
+    "name": "Studio Headphones",
+    "brand": "Forge",
+    "ability": "Ink Saver (Main)",
+    "rarity": 1
+   },
+   {
+    "id": 5001,
+    "key": "HDP001",
+    "name": "Designer Headphones",
+    "brand": "Forge",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 1
+   },
+   {
+    "id": 5002,
+    "key": "HDP002",
+    "name": "Noise Cancelers",
+    "brand": "Forge",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 6000,
+    "key": "VIS000",
+    "name": "Golf Visor",
+    "brand": "Zink",
+    "ability": "Run Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 6001,
+    "key": "VIS001",
+    "name": "FishFry Visor",
+    "brand": "Firefin",
+    "ability": "Special Charge Up",
+    "rarity": 0
+   },
+   {
+    "id": 6002,
+    "key": "VIS002",
+    "name": "サンバイザー002",
+    "brand": "Tentatek",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 7000,
+    "key": "MET000",
+    "name": "Bike Helmet",
+    "brand": "Skalop",
+    "ability": "Ink Recovery Up",
+    "rarity": 2
+   },
+   {
+    "id": 7001,
+    "key": "MET001",
+    "name": "ヘルメット001",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 7002,
+    "key": "MET002",
+    "name": "Stealth Goggles",
+    "brand": "Forge",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 7003,
+    "key": "MET003",
+    "name": "Tentacles Helmet",
+    "brand": "Forge",
+    "ability": "Run Speed Up",
+    "rarity": 2
+   },
+   {
+    "id": 7004,
+    "key": "MET004",
+    "name": "Skate Helmet",
+    "brand": "Skalop",
+    "ability": "Special Saver",
+    "rarity": 1
+   },
+   {
+    "id": 7005,
+    "key": "MET005",
+    "name": "Visor Skate Helmet",
+    "brand": "Skalop",
+    "ability": "Last-Ditch Effort",
+    "rarity": 2
+   },
+   {
+    "id": 7006,
+    "key": "MET006",
+    "name": "ヘルメット006",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 7007,
+    "key": "MET007",
+    "name": "ヘルメット007",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 7008,
+    "key": "MET008",
+    "name": "ヘルメット008",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 7009,
+    "key": "MET009",
+    "name": "ヘルメット009",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 7010,
+    "key": "MET010",
+    "name": "ヘルメット010",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 7011,
+    "key": "MET011",
+    "name": "ヘルメット011",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 8000,
+    "key": "MSK000",
+    "name": "Gas Mask",
+    "brand": "Forge",
+    "ability": "Tenacity",
+    "rarity": 2
+   },
+   {
+    "id": 8001,
+    "key": "MSK001",
+    "name": "Paintball Mask",
+    "brand": "Forge",
+    "ability": "Comeback",
+    "rarity": 2
+   },
+   {
+    "id": 9000,
+    "key": "HBD000",
+    "name": "Warrior Headdress",
+    "brand": "Forge",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 9001,
+    "key": "HBD001",
+    "name": "B-ball Headband",
+    "brand": "Zink",
+    "ability": "Opening Gambit",
+    "rarity": 0
+   },
+   {
+    "id": 9002,
+    "key": "HBD002",
+    "name": "Squash Headband",
+    "brand": "Zink",
+    "ability": "Damage Up",
+    "rarity": 0
+   },
+   {
+    "id": 9003,
+    "key": "HBD003",
+    "name": "Tennis Headband",
+    "brand": "Tentatek",
+    "ability": "Comeback",
+    "rarity": 0
+   },
+   {
+    "id": 9004,
+    "key": "HBD004",
+    "name": "Jogging Headband",
+    "brand": "Zekko",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 0
+   },
+   {
+    "id": 9005,
+    "key": "HBD005",
+    "name": "HBD005",
+    "brand": "-",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 25000,
+    "key": "AMB000",
+    "name": "Squid Hairclip",
+    "brand": "amiibo",
+    "ability": "Swim Speed Up",
+    "rarity": 1
+   },
+   {
+    "id": 25001,
+    "key": "AMB001",
+    "name": "Samurai Helmet",
+    "brand": "amiibo",
+    "ability": "Damage Up",
+    "rarity": 1
+   },
+   {
+    "id": 25002,
+    "key": "AMB002",
+    "name": "Power Mask",
+    "brand": "amiibo",
+    "ability": "Defense Up",
+    "rarity": 1
+   },
+   {
+    "id": 27000,
+    "key": "MSN000",
+    "name": "Hero Headset Replica",
+    "brand": "Cuttlegear",
+    "ability": "Run Speed Up",
+    "rarity": 1
+   },
+   {
+    "id": 28000,
+    "key": "RVL000",
+    "name": "Octoling Goggles",
+    "brand": "Cuttlegear",
+    "ability": "Bomb Range Up",
+    "rarity": 1
+   }
+  ],
+  "clothes": [
+   {
+    "id": 3001,
+    "key": "TLY001",
+    "name": "Yellow Layered LS",
+    "brand": "SquidForce",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 1,
+    "key": "First",
+    "name": "Basic Tee",
+    "brand": "SquidForce",
+    "ability": "Quick Respawn",
+    "rarity": 0
+   },
+   {
+    "id": 1000,
+    "key": "TES000",
+    "name": "White Tee",
+    "brand": "SquidForce",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 0
+   },
+   {
+    "id": 1001,
+    "key": "TES001",
+    "name": "Black Squideye",
+    "brand": "Tentatek",
+    "ability": "Run Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 1002,
+    "key": "TES002",
+    "name": "SquidForce White",
+    "brand": "SquidForce",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 1003,
+    "key": "TES003",
+    "name": "Sky-Blue Squideye",
+    "brand": "Tentatek",
+    "ability": "Cold Blooded",
+    "rarity": 0
+   },
+   {
+    "id": 1004,
+    "key": "TES004",
+    "name": "Rockenberg White",
+    "brand": "Rockenberg",
+    "ability": "Ink Recovery Up",
+    "rarity": 1
+   },
+   {
+    "id": 1005,
+    "key": "TES005",
+    "name": "Rockenberg Black",
+    "brand": "Rockenberg",
+    "ability": "Damage Up",
+    "rarity": 0
+   },
+   {
+    "id": 1006,
+    "key": "TES006",
+    "name": "Black Tee",
+    "brand": "SquidForce",
+    "ability": "Special Duration Up",
+    "rarity": 0
+   },
+   {
+    "id": 1007,
+    "key": "TES007",
+    "name": "Sunny-Day Tee",
+    "brand": "Krak-On",
+    "ability": "Special Charge Up",
+    "rarity": 0
+   },
+   {
+    "id": 1008,
+    "key": "TES008",
+    "name": "Rainy-Day Tee",
+    "brand": "Krak-On",
+    "ability": "Ink Saver (Main)",
+    "rarity": 0
+   },
+   {
+    "id": 1009,
+    "key": "TES009",
+    "name": "White Puffer Tee",
+    "brand": "Firefin",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 1010,
+    "key": "TES010",
+    "name": "Charcoal Puffer Tee",
+    "brand": "Firefin",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 1011,
+    "key": "TES011",
+    "name": "Mint Tee",
+    "brand": "Skalop",
+    "ability": "Defense Up",
+    "rarity": 0
+   },
+   {
+    "id": 1012,
+    "key": "TES012",
+    "name": "Grape Tee",
+    "brand": "Skalop",
+    "ability": "Ink Recovery Up",
+    "rarity": 0
+   },
+   {
+    "id": 1013,
+    "key": "TES013",
+    "name": "Red Vector Tee",
+    "brand": "Takoroka",
+    "ability": "Ink Saver (Main)",
+    "rarity": 0
+   },
+   {
+    "id": 1014,
+    "key": "TES014",
+    "name": "Gray Vector Tee",
+    "brand": "Takoroka",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 1015,
+    "key": "TES015",
+    "name": "Blue Peaks Tee",
+    "brand": "Inkline",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 0
+   },
+   {
+    "id": 1016,
+    "key": "TES016",
+    "name": "Ivory Peaks Tee",
+    "brand": "Inkline",
+    "ability": "Haunt",
+    "rarity": 0
+   },
+   {
+    "id": 1017,
+    "key": "TES017",
+    "name": "Squid-Stitch Tee",
+    "brand": "Skalop",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 1018,
+    "key": "TES018",
+    "name": "Pirate-Stripe Tee",
+    "brand": "Splash Mob",
+    "ability": "Special Duration Up",
+    "rarity": 0
+   },
+   {
+    "id": 1019,
+    "key": "TES019",
+    "name": "Sailor-Stripe Tee",
+    "brand": "Splash Mob",
+    "ability": "Run Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 1020,
+    "key": "TES020",
+    "name": "White 8-Bit FishFry",
+    "brand": "Firefin",
+    "ability": "Recon",
+    "rarity": 0
+   },
+   {
+    "id": 1021,
+    "key": "TES021",
+    "name": "Black 8-Bit FishFry",
+    "brand": "Firefin",
+    "ability": "Defense Up",
+    "rarity": 0
+   },
+   {
+    "id": 1022,
+    "key": "TES022",
+    "name": "White Anchor Tee",
+    "brand": "SquidForce",
+    "ability": "Ninja Squid",
+    "rarity": 2
+   },
+   {
+    "id": 1023,
+    "key": "TES023",
+    "name": "Black Anchor Tee",
+    "brand": "SquidForce",
+    "ability": "Recon",
+    "rarity": 1
+   },
+   {
+    "id": 1024,
+    "key": "TES024",
+    "name": "White Line Tee",
+    "brand": "KOG",
+    "ability": "Swim Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 1025,
+    "key": "TES025",
+    "name": "Black Pipe Tee",
+    "brand": "KOG",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 1026,
+    "key": "TES026",
+    "name": "半袖Ｔシャツ026",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 1027,
+    "key": "TES027",
+    "name": "半袖Ｔシャツ027",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 1028,
+    "key": "TES028",
+    "name": "半袖Ｔシャツ028",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 1029,
+    "key": "TES029",
+    "name": "半袖Ｔシャツ029",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 1030,
+    "key": "TES030",
+    "name": "半袖Ｔシャツ030",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 2000,
+    "key": "TEL000",
+    "name": "White Striped LS",
+    "brand": "Splash Mob",
+    "ability": "Quick Respawn",
+    "rarity": 1
+   },
+   {
+    "id": 2001,
+    "key": "TEL001",
+    "name": "Black LS",
+    "brand": "Zekko",
+    "ability": "Quick Super Jump",
+    "rarity": 1
+   },
+   {
+    "id": 2002,
+    "key": "TEL002",
+    "name": "Purple Camo LS",
+    "brand": "Takoroka",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 2003,
+    "key": "TEL003",
+    "name": "Navy Striped LS",
+    "brand": "Splash Mob",
+    "ability": "Damage Up",
+    "rarity": 1
+   },
+   {
+    "id": 2004,
+    "key": "TEL004",
+    "name": "Zekko Baseball LS",
+    "brand": "Zekko",
+    "ability": "Defense Up",
+    "rarity": 0
+   },
+   {
+    "id": 2005,
+    "key": "TEL005",
+    "name": "Varsity Baseball LS",
+    "brand": "Splash Mob",
+    "ability": "Recon",
+    "rarity": 0
+   },
+   {
+    "id": 2006,
+    "key": "TEL006",
+    "name": "Black Baseball LS",
+    "brand": "Rockenberg",
+    "ability": "Swim Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 2007,
+    "key": "TEL007",
+    "name": "White Baseball LS",
+    "brand": "Rockenberg",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 2008,
+    "key": "TEL008",
+    "name": "White LS",
+    "brand": "SquidForce",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 2009,
+    "key": "TEL009",
+    "name": "Green Striped LS",
+    "brand": "Inkline",
+    "ability": "Ninja Squid",
+    "rarity": 0
+   },
+   {
+    "id": 2010,
+    "key": "TEL010",
+    "name": "Squidmark LS",
+    "brand": "SquidForce",
+    "ability": "Haunt",
+    "rarity": 0
+   },
+   {
+    "id": 2011,
+    "key": "TEL011",
+    "name": "Zink LS",
+    "brand": "Zink",
+    "ability": "Special Duration Up",
+    "rarity": 0
+   },
+   {
+    "id": 2012,
+    "key": "TEL012",
+    "name": "Striped Peaks LS",
+    "brand": "Inkline",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 2013,
+    "key": "TEL013",
+    "name": "長袖Ｔシャツ013",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 3000,
+    "key": "TLY000",
+    "name": "White Layered LS",
+    "brand": "SquidForce",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 3002,
+    "key": "TLY002",
+    "name": "Camo Layered LS",
+    "brand": "SquidForce",
+    "ability": "Special Charge Up",
+    "rarity": 0
+   },
+   {
+    "id": 3003,
+    "key": "TLY003",
+    "name": "Black Layered LS",
+    "brand": "SquidForce",
+    "ability": "Ink Saver (Main)",
+    "rarity": 0
+   },
+   {
+    "id": 3004,
+    "key": "TLY004",
+    "name": "Zink Layered LS",
+    "brand": "Zink",
+    "ability": "Damage Up",
+    "rarity": 0
+   },
+   {
+    "id": 3005,
+    "key": "TLY005",
+    "name": "Layered Anchor LS",
+    "brand": "SquidForce",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 3006,
+    "key": "TLY006",
+    "name": "Choco Layered LS",
+    "brand": "Takoroka",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 1
+   },
+   {
+    "id": 3007,
+    "key": "TLY007",
+    "name": "Part-Time Pirate",
+    "brand": "Tentatek",
+    "ability": "Damage Up",
+    "rarity": 0
+   },
+   {
+    "id": 3008,
+    "key": "TLY008",
+    "name": "Layered Vector LS",
+    "brand": "Takoroka",
+    "ability": "Special Saver",
+    "rarity": 1
+   },
+   {
+    "id": 3009,
+    "key": "TLY009",
+    "name": "重ね着Ｔシャツ009",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 3010,
+    "key": "TLY010",
+    "name": "重ね着Ｔシャツ010",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 3011,
+    "key": "TLY011",
+    "name": "重ね着Ｔシャツ011",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 4000,
+    "key": "PLO000",
+    "name": "Shrimp-Pink Polo",
+    "brand": "Splash Mob",
+    "ability": "Ninja Squid",
+    "rarity": 0
+   },
+   {
+    "id": 4001,
+    "key": "PLO001",
+    "name": "Striped Rugby",
+    "brand": "Takoroka",
+    "ability": "Run Speed Up",
+    "rarity": 1
+   },
+   {
+    "id": 4002,
+    "key": "PLO002",
+    "name": "Tricolor Rugby",
+    "brand": "Takoroka",
+    "ability": "Quick Respawn",
+    "rarity": 0
+   },
+   {
+    "id": 4003,
+    "key": "PLO003",
+    "name": "Sage Polo",
+    "brand": "Splash Mob",
+    "ability": "Cold Blooded",
+    "rarity": 0
+   },
+   {
+    "id": 4004,
+    "key": "PLO004",
+    "name": "Black Polo",
+    "brand": "Zekko",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 4005,
+    "key": "PLO005",
+    "name": "ポロシャツ005",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 4006,
+    "key": "PLO006",
+    "name": "ポロシャツ006",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 5000,
+    "key": "JKT000",
+    "name": "Olive Ski Jacket",
+    "brand": "Inkline",
+    "ability": "Recon",
+    "rarity": 2
+   },
+   {
+    "id": 5001,
+    "key": "JKT001",
+    "name": "Varsity Hoodie",
+    "brand": "Splash Mob",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 5002,
+    "key": "JKT002",
+    "name": "Berry Ski Jacket",
+    "brand": "Inkline",
+    "ability": "Special Duration Up",
+    "rarity": 1
+   },
+   {
+    "id": 5003,
+    "key": "JKT003",
+    "name": "Varsity Jacket",
+    "brand": "Zekko",
+    "ability": "Damage Up",
+    "rarity": 2
+   },
+   {
+    "id": 5004,
+    "key": "JKT004",
+    "name": "ジャケット004",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 5005,
+    "key": "JKT005",
+    "name": "ジャケット005",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 5006,
+    "key": "JKT006",
+    "name": "ジャケット006",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 5007,
+    "key": "JKT007",
+    "name": "ジャケット007",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 5008,
+    "key": "JKT008",
+    "name": "JKT008",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 5009,
+    "key": "JKT009",
+    "name": "JKT009",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 6000,
+    "key": "TNK000",
+    "name": "B-ball Jersey (Home)",
+    "brand": "Zink",
+    "ability": "Special Saver",
+    "rarity": 1
+   },
+   {
+    "id": 6001,
+    "key": "TNK001",
+    "name": "B-ball Jersey (Away)",
+    "brand": "Zink",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 0
+   },
+   {
+    "id": 6002,
+    "key": "TNK002",
+    "name": "タンクトップ002",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 7000,
+    "key": "SWT000",
+    "name": "Gray College Sweat",
+    "brand": "Splash Mob",
+    "ability": "Swim Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 7001,
+    "key": "SWT001",
+    "name": "Squidmark Sweat",
+    "brand": "SquidForce",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 7002,
+    "key": "SWT002",
+    "name": "Retro Sweat",
+    "brand": "SquidForce",
+    "ability": "Defense Up",
+    "rarity": 2
+   },
+   {
+    "id": 7003,
+    "key": "SWT003",
+    "name": "Firefin Navy Sweat",
+    "brand": "Firefin",
+    "ability": "Bomb Range Up",
+    "rarity": 1
+   },
+   {
+    "id": 7004,
+    "key": "SWT004",
+    "name": "Navy College Sweat",
+    "brand": "Splash Mob",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 7005,
+    "key": "SWT005",
+    "name": "Gray-Reel Sweat",
+    "brand": "Zekko",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 7006,
+    "key": "SWT006",
+    "name": "Anchor Sweat",
+    "brand": "SquidForce",
+    "ability": "Cold Blooded",
+    "rarity": 1
+   },
+   {
+    "id": 7007,
+    "key": "SWT007",
+    "name": "スウェット007",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 8000,
+    "key": "SHT000",
+    "name": "Lumberjack Shirt",
+    "brand": "Rockenberg",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 8001,
+    "key": "SHT001",
+    "name": "Shirtstravaganza",
+    "brand": "Splash Mob",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 8002,
+    "key": "SHT002",
+    "name": "Green-Check Shirt",
+    "brand": "Zekko",
+    "ability": "Bomb Range Up",
+    "rarity": 1
+   },
+   {
+    "id": 8003,
+    "key": "SHT003",
+    "name": "White Shirt",
+    "brand": "Splash Mob",
+    "ability": "Ink Recovery Up",
+    "rarity": 1
+   },
+   {
+    "id": 8004,
+    "key": "SHT004",
+    "name": "Urchins Jersey",
+    "brand": "Zink",
+    "ability": "Run Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 8005,
+    "key": "SHT005",
+    "name": "Aloha Shirt",
+    "brand": "Forge",
+    "ability": "Ink Recovery Up",
+    "rarity": 0
+   },
+   {
+    "id": 8006,
+    "key": "SHT006",
+    "name": "Red-Check Shirt",
+    "brand": "Zekko",
+    "ability": "Ink Saver (Main)",
+    "rarity": 1
+   },
+   {
+    "id": 8007,
+    "key": "SHT007",
+    "name": "Baby-Jelly Shirt",
+    "brand": "Splash Mob",
+    "ability": "Defense Up",
+    "rarity": 1
+   },
+   {
+    "id": 8008,
+    "key": "SHT008",
+    "name": "Baseball Jersey",
+    "brand": "Firefin",
+    "ability": "Special Charge Up",
+    "rarity": 2
+   },
+   {
+    "id": 8009,
+    "key": "SHT009",
+    "name": "Gray Mixed Shirt",
+    "brand": "Zekko",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 8010,
+    "key": "SHT010",
+    "name": "Vintage Check Shirt",
+    "brand": "Rockenberg",
+    "ability": "Haunt",
+    "rarity": 2
+   },
+   {
+    "id": 8011,
+    "key": "SHT011",
+    "name": "Round-Collar Shirt",
+    "brand": "Rockenberg",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 8012,
+    "key": "SHT012",
+    "name": "Logo Aloha Shirt",
+    "brand": "Zekko",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 8013,
+    "key": "SHT013",
+    "name": "Striped Shirt",
+    "brand": "Splash Mob",
+    "ability": "Quick Super Jump",
+    "rarity": 1
+   },
+   {
+    "id": 8014,
+    "key": "SHT014",
+    "name": "Linen Shirt",
+    "brand": "Splash Mob",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 8015,
+    "key": "SHT015",
+    "name": "シャツ015",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 8016,
+    "key": "SHT016",
+    "name": "シャツ016",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 9000,
+    "key": "VST000",
+    "name": "Mountain Vest",
+    "brand": "Inkline",
+    "ability": "Swim Speed Up",
+    "rarity": 2
+   },
+   {
+    "id": 9001,
+    "key": "VST001",
+    "name": "Forest Vest",
+    "brand": "Inkline",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 9002,
+    "key": "VST002",
+    "name": "Dark Urban Vest",
+    "brand": "Firefin",
+    "ability": "Cold Blooded",
+    "rarity": 2
+   },
+   {
+    "id": 9003,
+    "key": "VST003",
+    "name": "Yellow Urban Vest",
+    "brand": "Firefin",
+    "ability": "Haunt",
+    "rarity": 1
+   },
+   {
+    "id": 10000,
+    "key": "PRK000",
+    "name": "Camo Zip Hoodie",
+    "brand": "Firefin",
+    "ability": "Quick Respawn",
+    "rarity": 2
+   },
+   {
+    "id": 10001,
+    "key": "PRK001",
+    "name": "Green Zip Hoodie",
+    "brand": "Firefin",
+    "ability": "Special Duration Up",
+    "rarity": 1
+   },
+   {
+    "id": 10002,
+    "key": "PRK002",
+    "name": "Zekko Hoodie",
+    "brand": "Zekko",
+    "ability": "Ninja Squid",
+    "rarity": 1
+   },
+   {
+    "id": 10003,
+    "key": "PRK003",
+    "name": "PRK003",
+    "brand": "-",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 25000,
+    "key": "AMB000",
+    "name": "School Uniform",
+    "brand": "amiibo",
+    "ability": "Ink Recovery Up",
+    "rarity": 1
+   },
+   {
+    "id": 25001,
+    "key": "AMB001",
+    "name": "Samurai Jacket",
+    "brand": "amiibo",
+    "ability": "Special Charge Up",
+    "rarity": 1
+   },
+   {
+    "id": 25002,
+    "key": "AMB002",
+    "name": "Power Armor",
+    "brand": "amiibo",
+    "ability": "Quick Respawn",
+    "rarity": 1
+   },
+   {
+    "id": 26000,
+    "key": "HAP000",
+    "name": "Splatfest Tee",
+    "brand": "SquidForce",
+    "ability": "Special Saver",
+    "rarity": 2
+   },
+   {
+    "id": 27000,
+    "key": "MSN000",
+    "name": "Hero Jacket Replica",
+    "brand": "Cuttlegear",
+    "ability": "Swim Speed Up",
+    "rarity": 1
+   },
+   {
+    "id": 28000,
+    "key": "RVL000",
+    "name": "Octoling Armor",
+    "brand": "Cuttlegear",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 1
+   }
+  ],
+  "shoes": [
+   {
+    "id": 1,
+    "key": "First",
+    "name": "Cream Basics",
+    "brand": "Krak-On",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 1000,
+    "key": "SLO000",
+    "name": "Blue Lo-Tops",
+    "brand": "Zekko",
+    "ability": "Defense Up",
+    "rarity": 0
+   },
+   {
+    "id": 1001,
+    "key": "SLO001",
+    "name": "Banana Basics",
+    "brand": "Krak-On",
+    "ability": "Bomb Sniffer",
+    "rarity": 0
+   },
+   {
+    "id": 1002,
+    "key": "SLO002",
+    "name": "LE Lo-Tops",
+    "brand": "Zekko",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 2
+   },
+   {
+    "id": 1003,
+    "key": "SLO003",
+    "name": "White Seahorses",
+    "brand": "Zink",
+    "ability": "Ink Recovery Up",
+    "rarity": 0
+   },
+   {
+    "id": 1004,
+    "key": "SLO004",
+    "name": "Orange Lo-Tops",
+    "brand": "Zekko",
+    "ability": "Swim Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 1005,
+    "key": "SLO005",
+    "name": "Black Seahorses",
+    "brand": "Zink",
+    "ability": "Swim Speed Up",
+    "rarity": 1
+   },
+   {
+    "id": 1006,
+    "key": "SLO006",
+    "name": "Clownfish Basics",
+    "brand": "Krak-On",
+    "ability": "Special Charge Up",
+    "rarity": 0
+   },
+   {
+    "id": 1007,
+    "key": "SLO007",
+    "name": "Yellow Seahorses",
+    "brand": "Zink",
+    "ability": "Bomb Sniffer",
+    "rarity": 1
+   },
+   {
+    "id": 1008,
+    "key": "SLO008",
+    "name": "ローカットスニーカー008",
+    "brand": "Krak-On",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 1009,
+    "key": "SLO009",
+    "name": "ローカットスニーカー009",
+    "brand": "Zink",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 1010,
+    "key": "SLO010",
+    "name": "ローカットスニーカー010",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 1011,
+    "key": "SLO011",
+    "name": "ローカットスニーカー011",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 1012,
+    "key": "SLO012",
+    "name": "ローカットスニーカー012",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 2000,
+    "key": "SHI000",
+    "name": "Red Hi-Horses",
+    "brand": "Zink",
+    "ability": "Ink Saver (Main)",
+    "rarity": 0
+   },
+   {
+    "id": 2001,
+    "key": "SHI001",
+    "name": "Zombie Hi-Horses",
+    "brand": "Zink",
+    "ability": "Special Charge Up",
+    "rarity": 0
+   },
+   {
+    "id": 2002,
+    "key": "SHI002",
+    "name": "Cream Hi-Tops",
+    "brand": "Krak-On",
+    "ability": "Stealth Jump",
+    "rarity": 0
+   },
+   {
+    "id": 2003,
+    "key": "SHI003",
+    "name": "Purple Hi-Horses",
+    "brand": "Zink",
+    "ability": "Special Duration Up",
+    "rarity": 0
+   },
+   {
+    "id": 2004,
+    "key": "SHI004",
+    "name": "Hunter Hi-Tops",
+    "brand": "Krak-On",
+    "ability": "Ink Recovery Up",
+    "rarity": 0
+   },
+   {
+    "id": 2005,
+    "key": "SHI005",
+    "name": "Red Hi-Tops",
+    "brand": "Krak-On",
+    "ability": "Ink Resistance Up",
+    "rarity": 1
+   },
+   {
+    "id": 2006,
+    "key": "SHI006",
+    "name": "Gold Hi-Horses",
+    "brand": "Zink",
+    "ability": "Run Speed Up",
+    "rarity": 1
+   },
+   {
+    "id": 2007,
+    "key": "SHI007",
+    "name": "ハイカットスニーカーSHI007",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 2008,
+    "key": "SHI008",
+    "name": "ハイカットスニーカーSHI008",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 2009,
+    "key": "SHI009",
+    "name": "ハイカットスニーカーSHI009",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 2010,
+    "key": "SHI010",
+    "name": "ハイカットスニーカーSHI010",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 2011,
+    "key": "SHI011",
+    "name": "ハイカットスニーカーSHI011",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 3000,
+    "key": "SHT000",
+    "name": "Pink Trainers",
+    "brand": "Tentatek",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 3001,
+    "key": "SHT001",
+    "name": "Orange Arrows",
+    "brand": "Takoroka",
+    "ability": "Ink Saver (Main)",
+    "rarity": 0
+   },
+   {
+    "id": 3002,
+    "key": "SHT002",
+    "name": "Neon Sea Slugs",
+    "brand": "Tentatek",
+    "ability": "Ink Resistance Up",
+    "rarity": 0
+   },
+   {
+    "id": 3003,
+    "key": "SHT003",
+    "name": "White Arrows",
+    "brand": "Takoroka",
+    "ability": "Special Duration Up",
+    "rarity": 1
+   },
+   {
+    "id": 3004,
+    "key": "SHT004",
+    "name": "Cyan Trainers",
+    "brand": "Tentatek",
+    "ability": "Damage Up",
+    "rarity": 0
+   },
+   {
+    "id": 3005,
+    "key": "SHT005",
+    "name": "Blue Sea Slugs",
+    "brand": "Tentatek",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 3006,
+    "key": "SHT006",
+    "name": "Red Sea Slugs",
+    "brand": "Tentatek",
+    "ability": "Special Saver",
+    "rarity": 2
+   },
+   {
+    "id": 3007,
+    "key": "SHT007",
+    "name": "Purple Sea Slugs",
+    "brand": "Tentatek",
+    "ability": "Run Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 3008,
+    "key": "SHT008",
+    "name": "Crazy Arrows",
+    "brand": "Takoroka",
+    "ability": "Stealth Jump",
+    "rarity": 2
+   },
+   {
+    "id": 3009,
+    "key": "SHT009",
+    "name": "Black Trainers",
+    "brand": "Tentatek",
+    "ability": "Quick Respawn",
+    "rarity": 0
+   },
+   {
+    "id": 4000,
+    "key": "SDL000",
+    "name": "Oyster Clogs",
+    "brand": "Krak-On",
+    "ability": "Run Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 4001,
+    "key": "SDL001",
+    "name": "Choco Clogs",
+    "brand": "Krak-On",
+    "ability": "Quick Respawn",
+    "rarity": 1
+   },
+   {
+    "id": 4002,
+    "key": "CFS000",
+    "name": "Blueberry Casuals",
+    "brand": "Krak-On",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 0
+   },
+   {
+    "id": 4003,
+    "key": "CFS001",
+    "name": "Plum Casuals",
+    "brand": "Krak-On",
+    "ability": "Damage Up",
+    "rarity": 1
+   },
+   {
+    "id": 4004,
+    "key": "CFS002",
+    "name": "コンフォートシューズ002",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 4005,
+    "key": "CFS003",
+    "name": "コンフォートシューズ003",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 5000,
+    "key": "TRS000",
+    "name": "Trail Boots",
+    "brand": "Inkline",
+    "ability": "Ink Recovery Up",
+    "rarity": 1
+   },
+   {
+    "id": 5001,
+    "key": "TRS001",
+    "name": "Custom Trail Boots",
+    "brand": "Inkline",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 5002,
+    "key": "TRS002",
+    "name": "Pro Trail Boots",
+    "brand": "Inkline",
+    "ability": "Bomb Sniffer",
+    "rarity": 2
+   },
+   {
+    "id": 5003,
+    "key": "TRS003",
+    "name": "トレッキングシューズ003",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 6000,
+    "key": "BOT000",
+    "name": "Moto Boots",
+    "brand": "Rockenberg",
+    "ability": "Quick Respawn",
+    "rarity": 1
+   },
+   {
+    "id": 6001,
+    "key": "BOT001",
+    "name": "Tan Work Boots",
+    "brand": "Rockenberg",
+    "ability": "Bomb Range Up",
+    "rarity": 1
+   },
+   {
+    "id": 6002,
+    "key": "BOT002",
+    "name": "Red Work Boots",
+    "brand": "Rockenberg",
+    "ability": "Quick Super Jump",
+    "rarity": 2
+   },
+   {
+    "id": 6003,
+    "key": "BOT003",
+    "name": "Blue Moto Boots",
+    "brand": "Rockenberg",
+    "ability": "Ink Resistance Up",
+    "rarity": 2
+   },
+   {
+    "id": 6004,
+    "key": "BOT004",
+    "name": "Green Rain Boots",
+    "brand": "Inkline",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 6005,
+    "key": "BOT005",
+    "name": "ブーツ005",
+    "brand": "Inkline",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 6006,
+    "key": "BOT006",
+    "name": "ブーツ006",
+    "brand": "Rockenberg",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 7000,
+    "key": "SLP000",
+    "name": "Blue Slip-Ons",
+    "brand": "Krak-On",
+    "ability": "Bomb Range Up",
+    "rarity": 0
+   },
+   {
+    "id": 7001,
+    "key": "SLP001",
+    "name": "Red Slip-Ons",
+    "brand": "Krak-On",
+    "ability": "Quick Super Jump",
+    "rarity": 0
+   },
+   {
+    "id": 7002,
+    "key": "SLP002",
+    "name": "Squid-Stitch Slip-Ons",
+    "brand": "Krak-On",
+    "ability": "Defense Up",
+    "rarity": 1
+   },
+   {
+    "id": 7003,
+    "key": "SLP003",
+    "name": "スリッポン003",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 7004,
+    "key": "SLP004",
+    "name": "スリッポン004",
+    "brand": "-",
+    "ability": "Special Saver",
+    "rarity": 0
+   },
+   {
+    "id": 8000,
+    "key": "LTS000",
+    "name": "White Kicks",
+    "brand": "Rockenberg",
+    "ability": "Swim Speed Up",
+    "rarity": 0
+   },
+   {
+    "id": 8001,
+    "key": "LTS001",
+    "name": "Cherry Kicks",
+    "brand": "Rockenberg",
+    "ability": "Stealth Jump",
+    "rarity": 1
+   },
+   {
+    "id": 8002,
+    "key": "LTS002",
+    "name": "Turquoise Kicks",
+    "brand": "Rockenberg",
+    "ability": "Special Charge Up",
+    "rarity": 1
+   },
+   {
+    "id": 25000,
+    "key": "AMB000",
+    "name": "School Shoes",
+    "brand": "amiibo",
+    "ability": "Ink Saver (Sub)",
+    "rarity": 1
+   },
+   {
+    "id": 25001,
+    "key": "AMB001",
+    "name": "Samurai Shoes",
+    "brand": "amiibo",
+    "ability": "Special Duration Up",
+    "rarity": 1
+   },
+   {
+    "id": 25002,
+    "key": "AMB002",
+    "name": "Power Boots",
+    "brand": "amiibo",
+    "ability": "Ink Saver (Main)",
+    "rarity": 1
+   },
+   {
+    "id": 27000,
+    "key": "MSN000",
+    "name": "Hero Runner Replicas",
+    "brand": "Cuttlegear",
+    "ability": "Quick Super Jump",
+    "rarity": 1
+   },
+   {
+    "id": 28000,
+    "key": "RVL000",
+    "name": "Octoling Boots",
+    "brand": "Cuttlegear",
+    "ability": "Special Saver",
+    "rarity": 1
+   }
+  ]
+ },
+ "skinTones": [
+  "Tone 1 (lightest)",
+  "Tone 2",
+  "Tone 3",
+  "Tone 4",
+  "Tone 5",
+  "Tone 6",
+  "Tone 7 (darkest)"
+ ],
+ "eyeColors": [
+  "Brown",
+  "Pink",
+  "Blue",
+  "Orange",
+  "Green",
+  "Black",
+  "Yellow"
+ ]
+}

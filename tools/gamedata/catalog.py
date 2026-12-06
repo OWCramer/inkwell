@@ -14,7 +14,8 @@ from byml import byml
 from msbt import msbt
 
 # The game only has Japanese names for these; ours, in index order.
-SKIN = ["Pale", "Medium", "Brown", "Dark", "Blue", "Red"]  # 白い 普通 茶色い 黒い 青い 赤い
+# The game has 7 skin tones, lightest to darkest (its text only names 6 leftovers from development).
+SKIN = ["Tone 1 (lightest)", "Tone 2", "Tone 3", "Tone 4", "Tone 5", "Tone 6", "Tone 7 (darkest)"]
 EYES = ["Brown", "Pink", "Blue", "Orange", "Green", "Black", "Yellow"]  # 茶 ピンク 青 橙 緑 黒 黄
 
 def latest(files, suffix):

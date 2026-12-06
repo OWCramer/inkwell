@@ -101,3 +101,9 @@ const manifest = {
 };
 fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify(manifest, null, 2));
 console.log(`wrote dist/manifest.json (${Object.keys(platforms).length} runtime builds, ${packs.length} packs)`);
+
+// Loadout catalog (weapon/gear IDs and names), made by tools/gamedata/catalog.py from a dump.
+if (fs.existsSync(path.join(here, "catalog.json"))) {
+  fs.copyFileSync(path.join(here, "catalog.json"), path.join(dist, "catalog.json"));
+  console.log("copied catalog.json");
+}

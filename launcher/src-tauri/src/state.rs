@@ -30,6 +30,9 @@ pub struct State {
     pub graphics: crate::graphics::GraphicsSettings,
     #[serde(default)]
     pub controls: crate::controls::ControlSettings,
+    /// Weapon, gear and look, written into the game's save before each launch.
+    #[serde(default)]
+    pub loadout: crate::savedata::Loadout,
 }
 
 impl Default for State {
@@ -42,6 +45,7 @@ impl Default for State {
             account: None,
             graphics: Default::default(),
             controls: Default::default(),
+            loadout: Default::default(),
         }
     }
 }

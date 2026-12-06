@@ -1807,10 +1807,11 @@ dependencies = [
 
 [[package]]
 name = "inkwell-launcher"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "crc32fast",
  "futures-util",
  "hex",
  "reqwest 0.12.28",
