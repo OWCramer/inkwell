@@ -52,12 +52,24 @@ pub fn online_files(layout: &Layout, persistent_id: u32) -> OnlineFiles {
     OnlineFiles {
         otp: layout.profile_dir().join("otp.bin").is_file(),
         seeprom: layout.profile_dir().join("seeprom.bin").is_file(),
-        account: layout.account_dir(persistent_id).join("account.dat").is_file(),
+        account: is_online_account(&layout.account_dir(persistent_id).join("account.dat")),
         system_certs: layout
             .mlc_dir()
             .join("sys/title/0005001b/10054000/content/ccerts/WIIU_COMMON_1_CERT.der")
             .is_file(),
     }
+}
+
+/// True for an account.dat that belongs to a network account. Cemu writes its own offline
+/// "default" account (no PrincipalId) on first run; that one must not count, or we'd never
+/// make the player's guest account and the game would stay offline.
+pub fn is_online_account(account_dat: &Path) -> bool {
+    std::fs::read_to_string(account_dat).is_ok_and(|t| {
+        t.lines()
+            .find_map(|l| l.trim().strip_prefix("PrincipalId="))
+            .and_then(|v| u32::from_str_radix(v.trim(), 16).ok())
+            .is_some_and(|pid| pid != 0)
+    })
 }
 
 /// Copy the player's dumped online files into the emulator profile.
@@ -104,6 +116,17 @@ mod tests {
         assert_eq!(parse_persistent_id(dat), Some(0x8000_0002));
         assert_eq!(parse_persistent_id("hello"), None);
         assert_eq!(parse_persistent_id("PersistentId=00000001"), None);
+    }
+
+    #[test]
+    fn cemu_default_account_is_not_online() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("account.dat");
+        assert!(!is_online_account(&f));
+        std::fs::write(&f, "AccountInstance_20120705\nPersistentId=80000001\nPrincipalId=0\n").unwrap();
+        assert!(!is_online_account(&f));
+        std::fs::write(&f, "AccountInstance_00000000\nPersistentId=80000001\nPrincipalId=3b9aca7b").unwrap();
+        assert!(is_online_account(&f));
     }
 
     #[test]
