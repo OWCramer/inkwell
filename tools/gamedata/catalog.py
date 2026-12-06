@@ -1,0 +1,61 @@
+"""Build the loadout catalog (weapon and gear IDs and English names) from a Splatoon dump.
+
+    python3 tools/gamedata/catalog.py Splatoon.wua > server/updates/catalog.json
+
+Reads only tables and names (Mush/*.byaml, CommonMsg_USen); nothing else from the
+game is copied. If the archive holds the update (v288), its files win over the base game.
+Needs: pip install zstandard
+"""
+import json, re, sys, os
+sys.path.insert(0, os.path.dirname(__file__))
+from wua import Wua
+from sarc import sarc
+from byml import byml
+from msbt import msbt
+
+# The game only has Japanese names for these; ours, in index order.
+SKIN = ["Pale", "Medium", "Brown", "Dark", "Blue", "Red"]  # 白い 普通 茶色い 黒い 青い 赤い
+EYES = ["Brown", "Pink", "Blue", "Orange", "Green", "Black", "Yellow"]  # 茶 ピンク 青 橙 緑 黒 黄
+
+def latest(files, suffix):
+    best = None
+    for p in files:
+        m = re.match(r"([0-9a-fA-F]{16})_v(\d+)/" + re.escape(suffix) + "$", p)
+        if m and (best is None or int(m.group(2)) > best[0]):
+            best = (int(m.group(2)), p)
+    if not best:
+        sys.exit(f"{suffix} not found in the dump")
+    return best[1], best[0]
+
+def main(path):
+    w = Wua(path); files = w.files()
+    def load(suffix):
+        p, v = latest(files, suffix); o, s = files[p]; return w.read(o, s), v
+    static, version = load("content/Pack/Static.pack")
+    mush = sarc(static)
+    msg = sarc(load("content/Message/CommonMsg_USen.szs")[0])
+    names = lambda f: msbt(msg[f])
+    skills = names("Gear/GearSkillName.msbt"); brands = names("Gear/GearBrandName.msbt")
+    set_names = names("Weapon/WeaponName_Set.msbt")
+    sub_names, sp_names = names("Weapon/WeaponName_Sub.msbt"), names("Weapon/WeaponName_Special.msbt")
+    weapons = []
+    for x in sorted(byml(mush["Mush/WeaponSet.byaml"]), key=lambda x: x["CatalogueOrder"]):
+        weapons.append({"id": x["Id"], "key": x["Name"], "name": set_names.get(x["Name"], x["Name"]),
+                        "main": x["Main"], "sub": sub_names.get(x["Sub"], x["Sub"]),
+                        "special": sp_names.get(x["Special"], x["Special"])})
+    gear = {}
+    for kind, short in (("Head", "head"), ("Clothes", "clothes"), ("Shoes", "shoes")):
+        gn = names(f"Gear/GearName_{kind}.msbt"); out = []
+        for x in sorted(byml(mush[f"Mush/GearInfo_{kind}.byaml"]), key=lambda x: x["CatalogueOrder"]):
+            if x.get("HowToGet") == "cImpossible":
+                continue
+            out.append({"id": x["Id"], "key": x["Name"], "name": gn.get(x["Name"], x["Name"]),
+                        "brand": brands.get(x["Brand"], x["Brand"]),
+                        "ability": skills.get(x["Skill0"], x["Skill0"]), "rarity": x.get("Rarity", 0)})
+        gear[short] = out
+    json.dump({"gameVersion": version, "weapons": weapons, "gear": gear,
+               "skinTones": SKIN, "eyeColors": EYES}, sys.stdout, indent=1, ensure_ascii=False)
+    print()
+
+if __name__ == "__main__":
+    main(sys.argv[1])
