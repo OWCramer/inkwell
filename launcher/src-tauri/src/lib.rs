@@ -497,6 +497,7 @@ async fn prepare_and_launch(handle: &AppHandle, app: &App) -> Result<(), String>
     .map_err(err)?;
 
     controls::write_profile(&app.layout, &s.controls).map_err(err)?;
+    account::repair_account_dat(&app.layout, s.persistent_id).map_err(err)?;
     savedata::write_loadout(&app.layout.mlc_dir(), s.persistent_id, &s.loadout)
         .map_err(|e| format!("couldn't set your loadout: {e:#}"))?;
 

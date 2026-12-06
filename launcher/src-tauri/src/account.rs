@@ -202,7 +202,6 @@ pub fn build_account_dat(p: &Profile, password: &str, persistent_id: u32, uuid_h
     let mii = base64::engine::general_purpose::STANDARD
         .decode(p.mii.data.trim())
         .context("profile has invalid Mii data")?;
-    let mii_name_be: Vec<u8> = p.mii.name.encode_utf16().flat_map(|c| c.to_be_bytes()).collect();
     let mut parts = p.birthdate.splitn(3, '-').map(|x| x.parse::<u32>());
     let (Some(Ok(y)), Some(Ok(m)), Some(Ok(d))) = (parts.next(), parts.next(), parts.next()) else {
         bail!("profile has an invalid birthdate");
@@ -215,7 +214,7 @@ pub fn build_account_dat(p: &Profile, password: &str, persistent_id: u32, uuid_h
         "TransferableIdBase=0".into(),
         format!("Uuid={uuid_hex}"),
         format!("MiiData={}", hex::encode(mii)),
-        format!("MiiName={}", hex::encode(mii_name_be)),
+        format!("MiiName={}", mii_name_hex(&p.mii.name)),
         format!("AccountId={}", p.username),
         format!("BirthYear={y:x}"),
         format!("BirthMonth={m:x}"),
@@ -232,6 +231,48 @@ pub fn build_account_dat(p: &Profile, password: &str, persistent_id: u32, uuid_h
         format!("AccountPasswordCache={}", password_hash(password, p.pid)),
     ];
     Ok(lines.join("\n"))
+}
+
+/// Cemu reads MiiName as exactly 11 UTF-16 units (44 hex digits), zero-padded.
+/// Any other length makes it reject the whole account and play offline as "default".
+const MII_NAME_UNITS: usize = 11;
+
+fn mii_name_hex(name: &str) -> String {
+    let mut units: Vec<u16> = name.encode_utf16().take(MII_NAME_UNITS - 1).collect();
+    units.resize(MII_NAME_UNITS, 0);
+    hex::encode(units.iter().flat_map(|u| u.to_be_bytes()).collect::<Vec<u8>>())
+}
+
+/// Fix a MiiName line written unpadded by launcher 0.1.4 and earlier. Returns None if nothing changed.
+fn repair_account_text(dat: &str) -> Option<String> {
+    let mut changed = false;
+    let lines: Vec<String> = dat
+        .lines()
+        .map(|l| match l.strip_prefix("MiiName=") {
+            Some(v) if v.len() != MII_NAME_UNITS * 4 => {
+                let units: Vec<u16> = hex::decode(v.trim())
+                    .unwrap_or_default()
+                    .chunks_exact(2)
+                    .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                    .take_while(|u| *u != 0)
+                    .collect();
+                changed = true;
+                format!("MiiName={}", mii_name_hex(&String::from_utf16_lossy(&units)))
+            }
+            _ => l.to_string(),
+        })
+        .collect();
+    changed.then(|| lines.join("\n"))
+}
+
+/// Repair the account file in place before launch, so existing installs go online without signing in again.
+pub fn repair_account_dat(layout: &Layout, persistent_id: u32) -> Result<()> {
+    let f = layout.account_dir(persistent_id).join("account.dat");
+    let Ok(dat) = std::fs::read_to_string(&f) else { return Ok(()) };
+    if let Some(fixed) = repair_account_text(&dat) {
+        std::fs::write(&f, fixed)?;
+    }
+    Ok(())
 }
 
 /// Write account.dat for the account, plus stand-in console files if the
@@ -304,13 +345,23 @@ mod tests {
         assert_eq!(lines[0], "AccountInstance_00000000");
         assert!(lines.contains(&"PersistentId=80000001"));
         assert!(lines.contains(&"MiiData=03000040"));
-        assert!(lines.contains(&"MiiName=0049006e006b004400650076"));
+        assert!(lines.contains(&"MiiName=0049006e006b00440065007600000000000000000000"));
         assert!(lines.contains(&"BirthYear=7c6"));
         assert!(lines.contains(&"Gender=1"));
         assert!(lines.contains(&"PrincipalId=3b9aca7b"));
         assert!(lines.contains(&"MiiImageUrl=http://cdn.pretendo.cc/mii/1000000123/standard.tga"));
         assert!(!dat.ends_with('\n'), "reference generator has no trailing newline");
         assert_eq!(lines.len(), 20);
+    }
+
+    #[test]
+    fn repairs_unpadded_mii_name() {
+        let old = "AccountInstance_00000000\nMiiName=0049006e006b004400650076\nPrincipalId=1";
+        let fixed = repair_account_text(old).unwrap();
+        assert!(fixed.contains("MiiName=0049006e006b00440065007600000000000000000000\n"));
+        assert_eq!(repair_account_text(&fixed), None);
+        // Over-long names are cut to 10 characters plus the terminator.
+        assert_eq!(mii_name_hex("ABCDEFGHIJKLMN").len(), 44);
     }
 
     #[test]
