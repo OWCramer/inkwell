@@ -6,8 +6,13 @@ use this image instead: the same servers under supervisord.
 
 - Image: `ghcr.io/owcramer/inkwell-server:latest`, built by
   `.github/workflows/server.yml` on every push to `server/**`.
-- No secrets in the image. First boot generates them into `/data/secrets.env`;
-  databases live under `/data`. Mount persistent storage there.
+- No secrets in the image. First boot generates them into `/data/secrets.env`.
+  Mount persistent storage at `/data`.
+- Databases run on the container disk (`/var/lib/inkwell`): RunPod network
+  volumes ignore file permissions, which Postgres refuses. `backup.sh` saves
+  MongoDB, the Postgres game databases and object storage to `/data/backup`
+  every 10 minutes and on shutdown; a new container restores them at boot.
+  A crash can lose up to 10 minutes of changes.
 
 ## What runs
 

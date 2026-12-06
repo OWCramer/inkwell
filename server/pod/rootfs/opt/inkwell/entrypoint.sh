@@ -2,7 +2,9 @@
 # Starts the Inkwell server inside one container.
 #
 #   /data/secrets.env   generated once (keys, passwords); keep /data persistent
-#   /data/{mongo,postgres,redis,minio,mitmproxy,mail}
+#   /data/backup/       database backups (backup.sh), restored at boot
+#   /var/lib/inkwell/   live databases on the container disk. Network volumes
+#                       (RunPod) lack the POSIX permissions/locking databases need.
 #
 # Public address: players reach the game servers at the host's public IP and
 # *mapped* ports. On RunPod the mapping comes from RUNPOD_PUBLIC_IP,
@@ -12,7 +14,8 @@ set -euo pipefail
 log() { echo "[inkwell] $*"; }
 
 DATA=/data
-mkdir -p $DATA/{mongo,postgres,redis,minio,mitmproxy,mail,log}
+LIVE=/var/lib/inkwell
+mkdir -p $DATA/backup $LIVE/{mongo,postgres,redis,minio,mitmproxy,mail,log}
 
 # --- secrets (first boot) -------------------------------------------------------
 if [[ ! -s $DATA/secrets.env ]]; then
@@ -149,16 +152,22 @@ printf '%s\n' "${PUB[6000]}" > /run/friends-public-port
 printf '%s\n' "${PUB[6006]}" > /run/splatoon-public-port
 
 # --- databases (owned by their service users) ------------------------------------
-chown -R mongodb:mongodb $DATA/mongo
-chown -R postgres:postgres $DATA/postgres
+chown -R mongodb:mongodb $LIVE/mongo
+chown -R postgres:postgres $LIVE/postgres
 mkdir -p /run/postgresql && chown postgres:postgres /run/postgresql
-chmod 700 $DATA/postgres
-chown -R redis:redis $DATA/redis
-if [[ ! -s $DATA/postgres/PG_VERSION ]]; then
+chmod 700 $LIVE/postgres
+chown -R redis:redis $LIVE/redis
+if [[ ! -s $LIVE/postgres/PG_VERSION ]]; then
   log "initializing postgres"
   pwfile=$(mktemp); echo "$POSTGRES_PASSWORD" > "$pwfile"; chown postgres "$pwfile"
-  su postgres -s /bin/sh -c "/usr/lib/postgresql/16/bin/initdb -D $DATA/postgres -U postgres_pretendo --pwfile=$pwfile --auth=scram-sha-256 --auth-local=trust" >/dev/null
+  su postgres -s /bin/sh -c "/usr/lib/postgresql/16/bin/initdb -D $LIVE/postgres -U postgres_pretendo --pwfile=$pwfile --auth=scram-sha-256 --auth-local=trust" >/dev/null
   rm -f "$pwfile"
 fi
+# Object storage (BOSS/CDN files) is plain files: restore them before MinIO starts.
+if [[ ! -e $LIVE/.restored-minio && -s $DATA/backup/minio.tar.gz ]]; then
+  log "restoring object storage from backup"
+  tar -xzf $DATA/backup/minio.tar.gz -C $LIVE/minio
+fi
+touch $LIVE/.restored-minio
 
 exec /usr/bin/supervisord -n -c /etc/inkwell/supervisord.conf
