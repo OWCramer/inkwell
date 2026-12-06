@@ -6,6 +6,11 @@
 //
 // Runtime builds are referenced at their original URL; the script downloads
 // each once into .cache/ only to compute its sha256.
+//
+// Launcher self-updates: put a CI build's bundles (*.app.tar.gz, *-setup.exe,
+// *.AppImage and their .sig files) in launcher/ with launcher/release.json
+// ({"version": "0.2.0", "notes": "..."}); they go to dist/launcher/ with a
+// Tauri latest.json. Its URLs are relative; the server makes them absolute.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -56,6 +61,34 @@ for (const id of fs.readdirSync(packsDir).sort()) {
   // -X: no extra file attributes; exclude pack.json (launcher metadata, not part of the pack)
   execFileSync("zip", ["-q", "-r", "-X", zipPath, ".", "-x", "pack.json", "-x", ".*"], { cwd: dir });
   packs.push({ id, name: meta.name, version: meta.version, description: meta.description ?? "", url: `packs/${zipName}`, sha256: sha256(zipPath) });
+}
+
+// --- launcher self-update feed ---
+const launcherDir = path.join(here, "launcher");
+const release = path.join(launcherDir, "release.json");
+if (fs.existsSync(release)) {
+  const rel = JSON.parse(fs.readFileSync(release, "utf8"));
+  const out = path.join(dist, "launcher");
+  fs.mkdirSync(out, { recursive: true });
+  const files = fs.readdirSync(launcherDir);
+  const pick = (re) => files.find((f) => re.test(f) && files.includes(f + ".sig"));
+  const targets = {
+    "darwin-aarch64": pick(/\.app\.tar\.gz$/),
+    "darwin-x86_64": pick(/\.app\.tar\.gz$/),
+    "windows-x86_64": pick(/-setup\.exe$/),
+    "linux-x86_64": pick(/\.AppImage$/),
+  };
+  const feed = { version: rel.version, notes: rel.notes ?? "", pub_date: new Date().toISOString(), platforms: {} };
+  for (const [target, file] of Object.entries(targets)) {
+    if (!file) continue;
+    fs.copyFileSync(path.join(launcherDir, file), path.join(out, file));
+    feed.platforms[target] = {
+      url: encodeURIComponent(file),
+      signature: fs.readFileSync(path.join(launcherDir, file + ".sig"), "utf8").trim(),
+    };
+  }
+  fs.writeFileSync(path.join(out, "latest.json"), JSON.stringify(feed, null, 2));
+  console.log(`wrote dist/launcher/latest.json (${rel.version}: ${Object.keys(feed.platforms).join(", ")})`);
 }
 
 const manifest = {

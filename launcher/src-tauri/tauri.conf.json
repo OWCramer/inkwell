@@ -37,6 +37,16 @@
     "macOS": {
       "signingIdentity": "-"
     },
-    "shortDescription": "Inkwell launcher"
+    "shortDescription": "Inkwell launcher",
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdGRTNFRTEzRkI3M0ZDNDIKUldSQy9IUDdFKzdqZndRKzhqeCs5ZkI0SFR1emlodllIaVhzbWlSSEJkaEFiTkhDeko3Kzl3RU4K",
+      "endpoints": [],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

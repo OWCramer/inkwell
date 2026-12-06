@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Minimal static server for dist/ (development only).
+// Minimal static server for dist/ (development, and inside the server pod).
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "dist");
+const root = process.env.UPDATES_ROOT ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "dist");
+const host = process.env.HOST ?? "127.0.0.1";
 const port = Number(process.env.PORT ?? 8790);
 const types = { ".json": "application/json", ".zip": "application/zip" };
 
@@ -25,4 +26,4 @@ http
     fs.createReadStream(file).pipe(res);
     console.log(`${req.method} ${rel}`);
   })
-  .listen(port, "127.0.0.1", () => console.log(`serving ${root} at http://127.0.0.1:${port}/manifest.json`));
+  .listen(port, host, () => console.log(`serving ${root} at http://${host}:${port}/manifest.json`));

@@ -1,0 +1,15 @@
+diff --git a/nex/register_common_authentication_server_protocols.go b/nex/register_common_authentication_server_protocols.go
+index 3954c63..3ba3d46 100644
+--- a/nex/register_common_authentication_server_protocols.go
++++ b/nex/register_common_authentication_server_protocols.go
+@@ -16,6 +16,10 @@ func registerCommonAuthenticationServerProtocols() {
+ 	commonTicketGrantingProtocol := commonticketgranting.NewCommonProtocol(ticketGrantingProtocol)
+ 
+ 	port, _ := strconv.Atoi(os.Getenv("PN_SPLATOON_SECURE_SERVER_PORT"))
++	// Inkwell: behind NAT/port mapping, advertise the public port.
++	if public, err := strconv.Atoi(os.Getenv("PN_SPLATOON_SECURE_SERVER_PUBLIC_PORT")); err == nil && public > 0 {
++		port = public
++	}
+ 
+ 	secureStationURL := types.NewStationURL("")
+ 	secureStationURL.SetURLType(constants.StationURLPRUDPS)

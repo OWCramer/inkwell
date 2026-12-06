@@ -297,4 +297,26 @@ window.addEventListener("DOMContentLoaded", async () => {
   );
   await listen("game-exited", () => refresh());
   await refresh();
+  checkLauncherUpdate();
 });
+
+type LauncherUpdate = { version: string; current: string; notes: string | null };
+
+async function checkLauncherUpdate() {
+  const u = await invoke<LauncherUpdate | null>("check_launcher_update").catch(() => null);
+  if (!u) return;
+  $("launcher-update-text").textContent = `Inkwell ${u.version} is available (you have ${u.current}).`;
+  $("launcher-update").hidden = false;
+  const btn = $<HTMLButtonElement>("launcher-update-btn");
+  btn.onclick = async () => {
+    btn.disabled = true;
+    btn.textContent = "Updating…";
+    try {
+      await invoke("install_launcher_update"); // restarts the app on success
+    } catch (e) {
+      setError(String(e));
+      btn.disabled = false;
+      btn.textContent = "Update and restart";
+    }
+  };
+}

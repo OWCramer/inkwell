@@ -1,0 +1,20 @@
+# Everything the game and the servers look up for Nintendo/Pretendo resolves here.
+no-resolv
+no-hosts
+listen-address=127.0.0.1
+bind-interfaces
+server=@UPSTREAM@
+address=/pretendo.cc/127.0.0.1
+address=/pretendo.network/127.0.0.1
+address=/nintendo.net/127.0.0.1
+address=/nintendowifi.net/127.0.0.1
+address=/pretendo-cdn.b-cdn.net/127.0.0.1
+# compose service names used in configs
+address=/mongodb/127.0.0.1
+address=/redis/127.0.0.1
+address=/minio/127.0.0.1
+address=/postgres/127.0.0.1
+address=/account/127.0.0.1
+address=/boss/127.0.0.1
+address=/friends/127.0.0.1
+address=/mailpit/127.0.0.1

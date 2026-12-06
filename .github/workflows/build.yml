@@ -2,7 +2,8 @@
 #   - Every push to main / pull request / manual run: builds, uploads artifacts.
 #   - Pushing a tag like v0.1.0: also creates a draft GitHub release with them.
 #
-# Outputs: macOS universal .dmg, Windows installer (.exe, NSIS), Linux .AppImage.
+# Outputs: macOS universal .dmg, Windows installer (.exe, NSIS), Linux .AppImage,
+# plus signed self-update bundles (*.sig) when TAURI_SIGNING_PRIVATE_KEY is set.
 # Set the repository variable INKWELL_MANIFEST_URL to bake in the production
 # update-server URL (otherwise builds point at the local dev server).
 name: Build launcher
@@ -28,21 +29,27 @@ jobs:
             os: macos-latest
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             args: --target universal-apple-darwin --bundles dmg
-            artifact: launcher/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            artifact: |
+              launcher/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              launcher/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz*
           - name: windows
             os: windows-latest
             rust_targets: ""
             args: --bundles nsis
-            artifact: launcher/src-tauri/target/release/bundle/nsis/*.exe
+            artifact: launcher/src-tauri/target/release/bundle/nsis/*.exe*
           - name: linux
             os: ubuntu-22.04
             rust_targets: ""
             args: --bundles appimage
-            artifact: launcher/src-tauri/target/release/bundle/appimage/*.AppImage
+            artifact: launcher/src-tauri/target/release/bundle/appimage/*.AppImage*
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     env:
       INKWELL_MANIFEST_URL: ${{ vars.INKWELL_MANIFEST_URL }}
+      # Signs the launcher's self-updates (*.sig next to each bundle). Without
+      # the secret, builds still work but cannot be published as updates.
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
         # server/stack (submodule) isn't needed to build the launcher
@@ -81,7 +88,12 @@ jobs:
         shell: bash
         run: |
           if [ -z "$INKWELL_MANIFEST_URL" ]; then unset INKWELL_MANIFEST_URL; fi
-          npm run tauri build -- ${{ matrix.args }}
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            # no key: skip updater artifacts instead of failing the build
+            extra='--config {"bundle":{"createUpdaterArtifacts":false}}'
+          fi
+          npm run tauri build -- ${{ matrix.args }} ${extra:-}
 
       - uses: actions/upload-artifact@v4
         with:

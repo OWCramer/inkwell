@@ -1,0 +1,13 @@
+# Build context is server/. Never send console files, secrets or local env.
+dev-online-files
+*.local.*
+dev-account*
+stack/environment
+stack/secrets.txt
+stack/console-files
+stack/.env
+**/node_modules
+**/.git
+**/dist/../logs
+stack/repos/*/logs
+stack/docs

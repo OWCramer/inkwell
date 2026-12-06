@@ -1,0 +1,70 @@
+# Builds the all-in-one server image (server/pod) and pushes it to GHCR:
+#   ghcr.io/owcramer/inkwell-server:latest  (and :<commit sha>)
+# The image holds no secrets; a pod generates them on first boot into /data.
+name: Server image
+
+on:
+  push:
+    branches: [main]
+    paths: ["server/**", ".github/workflows/server.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: server-image
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the Pretendo server sources (not the runtime)
+        run: git submodule update --init --recursive --depth 1 server/stack || git submodule update --init --recursive server/stack
+
+      - name: Apply the stack's patches to the Pretendo servers
+        working-directory: server/stack
+        run: |
+          for dir in patches/*/; do
+            repo=$(basename "$dir")
+            for p in "$dir"*.patch; do
+              # we build the Go servers ourselves; their debugger Dockerfile patches don't apply
+              case "$p" in *dockerfile-enable-debugging*) continue ;; esac
+              echo "applying $p"
+              git -C "repos/$repo" apply "$PWD/$p"
+            done
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build launcher update files
+        run: node server/updates/build.mjs
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: server
+          file: server/pod/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/owcramer/inkwell-server:latest
+            ghcr.io/owcramer/inkwell-server:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Inkwell server (Pretendo servers for Splatoon) in one container
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
