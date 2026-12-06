@@ -112,7 +112,11 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Create draft release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --generate-notes --repo "$GITHUB_REPOSITORY"
+        run: |
+          # artifacts keep their bundle subfolders (dmg/, macos/, appimage/); upload the files
+          mapfile -t files < <(find dist -type f)
+          printf '%s\n' "${files[@]}"
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Inkwell $GITHUB_REF_NAME" --generate-notes --repo "$GITHUB_REPOSITORY"
