@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 const SIZE: usize = 53888;
 const CRC_AT: usize = 0x08;
 const BODY: usize = 0x10;
+/// 1 once the first-boot tutorial (which needs GamePad gyro) is done; the game boots straight to the plaza.
+const TUTORIAL_DONE: usize = 0x24;
 const EQUIPPED_CLOTHES: usize = 0x180;
 const EQUIPPED_SHOES: usize = 0x184;
 const EQUIPPED_HEAD: usize = 0x188;
@@ -180,6 +182,8 @@ pub fn apply(d: &mut [u8], l: &Loadout) -> Result<()> {
     put(d, EYES, l.eyes);
     // Battles only: everyone is max level, so no gear or mode is locked behind progress.
     put(d, LEVEL, 49);
+    // Skip the tutorial: it needs gyro, and it re-equips the starter gear when it ends.
+    put(d, TUTORIAL_DONE, 1);
     let crc = crc32fast::hash(&d[BODY..]);
     put(d, CRC_AT, crc);
     Ok(())
@@ -254,6 +258,8 @@ mod tests {
         assert_eq!(get(&d, 0x180), 27000);
         assert_eq!(get(&d, 0x184), 27000);
         assert_eq!((get(&d, 0x190), get(&d, 0x194), get(&d, 0x198)), (1, 3, 4));
+        // Tutorial marked done (from a save diffed before/after the tutorial, checked in-game).
+        assert_eq!(get(&d, 0x24), 1);
         // New weapon goes in the second slot, with SplatHeX's per-weapon values.
         assert_eq!((get(&d, 0x91C8), get(&d, 0x91CC), get(&d, 0x91D0), get(&d, 0x91D4)), (1020, EMPTY, 1, 4));
         // New hat goes in the second head slot: level 4, 4 slots, the chosen subs.
