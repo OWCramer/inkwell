@@ -1,6 +1,7 @@
 # Builds the launcher for every platform.
 #   - Every push to main / pull request / manual run: builds, uploads artifacts.
-#   - Pushing a tag like v0.1.0: also creates a draft GitHub release with them.
+#   - Pushing a tag like v0.1.0: also publishes a GitHub release with them, plus
+#     latest.json, the feed the launcher's self-updater reads from the latest release.
 #
 # Outputs: macOS universal .dmg, Windows installer (.exe, NSIS), Linux .AppImage,
 # plus signed self-update bundles (*.sig) when TAURI_SIGNING_PRIVATE_KEY is set.
@@ -28,7 +29,7 @@ jobs:
           - name: macos
             os: macos-latest
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
-            args: --target universal-apple-darwin --bundles dmg
+            args: --target universal-apple-darwin --bundles app,dmg
             artifact: |
               launcher/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
               launcher/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz*
@@ -117,6 +118,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # artifacts keep their bundle subfolders (dmg/, macos/, appimage/); upload the files
+          # self-update feed (Tauri static JSON): one signed bundle per platform
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          entry() { # target, bundle file
+            [ -n "$2" ] && [ -f "$2.sig" ] || return 0
+            jq -n --arg t "$1" --arg u "$base/$(basename "$2")" --rawfile s "$2.sig" '{($t): {url: $u, signature: ($s | rtrimstr("\n"))}}'
+          }
+          app=$(find dist -name '*.app.tar.gz' | head -1)
+          exe=$(find dist -name '*-setup.exe' | head -1)
+          img=$(find dist -name '*.AppImage' | head -1)
+          { entry darwin-aarch64 "$app"; entry darwin-x86_64 "$app"; entry windows-x86_64 "$exe"; entry linux-x86_64 "$img"; } \
+            | jq -s --arg v "${GITHUB_REF_NAME#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                '{version: $v, notes: "", pub_date: $d, platforms: add}' > latest.json
+          cat latest.json
+          jq -e '.platforms | length > 0' latest.json > /dev/null || { echo "no signed bundles for the update feed"; exit 1; }
+
           mapfile -t files < <(find dist -type f)
+          files+=(latest.json)
           printf '%s\n' "${files[@]}"
           gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Inkwell $GITHUB_REF_NAME" --generate-notes --repo "$GITHUB_REPOSITORY"

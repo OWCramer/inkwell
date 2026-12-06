@@ -43,7 +43,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdGRTNFRTEzRkI3M0ZDNDIKUldSQy9IUDdFKzdqZndRKzhqeCs5ZkI0SFR1emlodllIaVhzbWlSSEJkaEFiTkhDeko3Kzl3RU4K",
-      "endpoints": [],
+      "endpoints": ["https://github.com/OWCramer/inkwell/releases/latest/download/latest.json"],
       "windows": {
         "installMode": "passive"
       }

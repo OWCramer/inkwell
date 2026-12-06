@@ -1,8 +1,8 @@
 //! Updates the launcher itself (Tauri updater), like Slippi's launcher does.
 //!
-//! The update feed lives next to the game manifest: `{manifest dir}/launcher/latest.json`
-//! in Tauri's static JSON format. Updates must be signed with the key whose public half
-//! is `plugins.updater.pubkey` in tauri.conf.json.
+//! The update feed is `latest.json` on the newest GitHub release (`plugins.updater.endpoints`
+//! in tauri.conf.json), written by the release job in Tauri's static JSON format. Updates
+//! must be signed with the key whose public half is `plugins.updater.pubkey`.
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -19,14 +19,7 @@ pub struct LauncherUpdate {
 }
 
 async fn find(handle: &AppHandle) -> Result<Option<Update>, String> {
-    let app = handle.state::<App>();
-    let url = crate::manifest::resolve_url(&app.manifest_url, "launcher/latest.json").map_err(|e| e.to_string())?;
-    let updater = handle
-        .updater_builder()
-        .endpoints(vec![url])
-        .map_err(|e| e.to_string())?
-        .build()
-        .map_err(|e| e.to_string())?;
+    let updater = handle.updater().map_err(|e| e.to_string())?;
     updater.check().await.map_err(|e| e.to_string())
 }
 
