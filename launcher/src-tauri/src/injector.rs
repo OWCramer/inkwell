@@ -23,6 +23,8 @@ use crate::paths::{Layout, MANAGED_PACK_DIR};
 
 /// Cemu's `GraphicAPI` enum: OpenGL=0, Vulkan=1.
 pub const GRAPHIC_API_VULKAN: &str = "1";
+/// Cemu's `IAudioAPI::Cubeb`: available on every platform we ship.
+const AUDIO_API_CUBEB: &str = "3";
 
 /// Cemu's `NetworkService` enum: Offline=0, Nintendo=1, Pretendo=2, Custom=3.
 pub const NETWORK_SERVICE_CUSTOM: u32 = 3;
@@ -90,6 +92,14 @@ pub fn apply_settings(layout: &Layout, plan: &SettingsPlan) -> Result<()> {
     let overlay = child_mut(graphic, "Overlay");
     set_text(overlay, "Position", if g.show_fps { OVERLAY_TOP_LEFT } else { OVERLAY_DISABLED });
     set_text(overlay, "FPS", "true");
+    // Audio: Cemu plays nothing until an output device is chosen (its wizard
+    // normally does this). Use cubeb's system default device, which follows
+    // whatever the player has selected in their OS.
+    let audio = child_mut(&mut root, "Audio");
+    set_text(audio, "api", AUDIO_API_CUBEB);
+    set_text(audio, "TVDevice", "default");
+    set_text(audio, "TVChannels", "1"); // stereo
+    set_text(audio, "TVVolume", "70");
     set_text(&mut root, "fullscreen", if g.fullscreen { "true" } else { "false" });
     set_text(&mut root, "proxy_server", plan.proxy_server.unwrap_or(""));
 
@@ -250,6 +260,9 @@ mod tests {
         assert_eq!(root.get_child("proxy_server").unwrap().get_text().unwrap(), "http://10.0.0.5:8080");
         assert_eq!(root.get_child("Graphic").unwrap().get_child("api").unwrap().get_text().unwrap(), "1");
         assert_eq!(root.get_child("check_update").unwrap().get_text().unwrap(), "false");
+        let audio = root.get_child("Audio").unwrap();
+        assert_eq!(audio.get_child("api").unwrap().get_text().unwrap(), "3");
+        assert_eq!(audio.get_child("TVDevice").unwrap().get_text().unwrap(), "default");
         assert_eq!(root.get_child("use_discord_presence").unwrap().get_text().unwrap(), "false");
         assert_eq!(
             root.get_child("Account").unwrap().get_child("PersistentId").unwrap().get_text().unwrap(),
