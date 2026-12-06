@@ -29,14 +29,12 @@ jobs:
       - name: Apply the stack's patches to the Pretendo servers
         working-directory: server/stack
         run: |
-          for dir in patches/*/; do
-            repo=$(basename "$dir")
-            for p in "$dir"*.patch; do
-              # we build the Go servers ourselves; their debugger Dockerfile patches don't apply
-              case "$p" in *dockerfile-enable-debugging*) continue ;; esac
-              echo "applying $p"
-              git -C "repos/$repo" apply "$PWD/$p"
-            done
+          # only the servers in the image (account, BOSS, friends, splatoon); the Go
+          # servers' patches only touch their Dockerfiles, which we don't use
+          for p in patches/account/*.patch patches/BOSS/*.patch; do
+            [ -e "$p" ] || continue
+            echo "applying $p"
+            git -C "repos/$(basename "$(dirname "$p")")" apply "$PWD/$p"
           done
 
       - uses: actions/setup-node@v4
