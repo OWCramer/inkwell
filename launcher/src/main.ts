@@ -171,18 +171,22 @@ async function pickGame() {
 async function pickUpdate() {
   // A .wua, or any file in an extracted update folder (e.g. meta/meta.xml or code/Gambit.rpx).
   const path = await open({
-    title: "Choose your 2.12.1 update: a .wua, or code/Gambit.rpx in an update folder",
+    title: "Choose your 2.12.1 update: a .wua, title.tmd in a download folder, or code/Gambit.rpx in an extracted folder",
     multiple: false,
-    filters: [{ name: "Wii U update", extensions: ["wua", "xml", "rpx"] }],
+    filters: [{ name: "Wii U update", extensions: ["wua", "tmd", "app", "xml", "rpx"] }],
   });
   if (!path) return;
   working = true;
   if (status) render(status);
+  $("update-sub").textContent = "Copying the update… this can take a minute";
   const s = await call<Status>("set_update_path", { path });
   working = false;
   clearProgress();
-  if (s) render(s);
-  else await refresh();
+  if (s) return render(s);
+  // Keep the error on screen: refreshing would clear it.
+  const err = $("error").textContent;
+  await refresh();
+  setError(err);
 }
 
 async function pickOnline() {

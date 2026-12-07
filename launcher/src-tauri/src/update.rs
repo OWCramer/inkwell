@@ -2,8 +2,8 @@
 //! news data are built for the final version, and the original release drops
 //! out of online play.
 //!
-//! Players supply their own update dump, either as an extracted folder
-//! (code/content/meta) or a .wua. The launcher copies it into a folder that the
+//! Players supply their own update dump: an extracted folder (code/content/meta),
+//! an encrypted download folder (title.tmd, title.tik and .app files), or a .wua. The launcher copies it into a folder that the
 //! emulator scans for titles, so the original file can be moved afterwards.
 //! A .wua that already bundles the update with the game needs nothing extra.
 
@@ -39,8 +39,14 @@ pub fn inspect(picked: &Path) -> Result<UpdateInfo> {
     if picked.is_file() && has_ext(picked, "wua") {
         return wua_update(picked)?.context("that .wua doesn't contain a Splatoon update");
     }
-    let root = folder_root(picked).context("pick the update: a .wua file, or a folder with code, content and meta inside")?;
-    let info = folder_info(&root)?;
+    let info = if let Some(dir) = nus_root(picked) {
+        tmd_info(&dir.join("title.tmd"))?
+    } else {
+        let root = folder_root(picked).context(
+            "pick the update: a .wua file, title.tmd in a download folder, or code/Gambit.rpx in an extracted folder",
+        )?;
+        folder_info(&root)?
+    };
     if !UPDATE_TITLE_IDS.contains(&info.title_id) {
         bail!("that folder isn't a Splatoon update (title {:016X})", info.title_id);
     }
@@ -78,6 +84,8 @@ pub fn install(layout: &Layout, picked: &Path) -> Result<UpdateInfo> {
     if picked.is_file() {
         let name = picked.file_name().context("bad file name")?;
         std::fs::copy(picked, staging.join(name)).context("couldn't copy the update")?;
+    } else if let Some(dir) = nus_root(picked) {
+        copy_dir(&dir, &staging.join(format!("{:016x}", info.title_id))).context("couldn't copy the update")?;
     } else {
         let root = folder_root(picked).expect("checked by inspect");
         copy_dir(&root, &staging.join(format!("{:016x}", info.title_id))).context("couldn't copy the update")?;
@@ -96,26 +104,59 @@ fn folder_root(picked: &Path) -> Option<PathBuf> {
     picked
         .ancestors()
         .take(3)
-        .find(|d| d.join("meta/meta.xml").is_file() && d.join("code").is_dir())
+        .find(|d| d.join("code").is_dir() && (d.join("code/app.xml").is_file() || d.join("meta/meta.xml").is_file()))
         .map(Path::to_path_buf)
 }
 
+/// The folder holding title.tmd, for an encrypted download (the folder, or a file in it).
+fn nus_root(picked: &Path) -> Option<PathBuf> {
+    let dir = if picked.is_dir() { picked } else { picked.parent()? };
+    dir.join("title.tmd").is_file().then(|| dir.to_path_buf())
+}
+
+/// Title id and version from a title.tmd (RSA-2048 signed: the header starts at 0x140).
+fn tmd_info(tmd: &Path) -> Result<UpdateInfo> {
+    let d = std::fs::read(tmd).context("title.tmd could not be read")?;
+    if d.len() < 0x1DE || d[..4] != [0, 1, 0, 4] {
+        bail!("title.tmd isn't a Wii U title metadata file");
+    }
+    Ok(UpdateInfo {
+        title_id: u64::from_be_bytes(d[0x18C..0x194].try_into().unwrap()),
+        version: u16::from_be_bytes([d[0x1DC], d[0x1DD]]) as u32,
+    })
+}
+
+/// Title id and version of an extracted title, from code/app.xml (or meta/meta.xml).
 fn folder_info(root: &Path) -> Result<UpdateInfo> {
-    let xml = std::fs::read_to_string(root.join("meta/meta.xml")).context("meta/meta.xml could not be read")?;
-    let tag = |name: &str| {
-        let open = format!("<{name}");
-        let start = xml.find(&open)?;
-        let after = start + xml[start..].find('>')? + 1;
-        let end = after + xml[after..].find('<')?;
-        Some(xml[after..end].trim().to_string())
+    let mut last_err = None;
+    for file in ["code/app.xml", "meta/meta.xml"] {
+        match std::fs::read(root.join(file)) {
+            Ok(bytes) => match parse_title_xml(&String::from_utf8_lossy(&bytes)) {
+                Some(info) => return Ok(info),
+                None => last_err = Some(format!("{file} has no title id or version")),
+            },
+            Err(e) => last_err = Some(format!("{file} could not be read: {e}")),
+        }
+    }
+    bail!("{}", last_err.unwrap_or_default())
+}
+
+/// Reads <title_id> and <title_version>, honouring each tag's type
+/// (app.xml stores the version as hexBinary, meta.xml as unsignedInt).
+fn parse_title_xml(xml: &str) -> Option<UpdateInfo> {
+    let tag = |name: &str| -> Option<(bool, String)> {
+        let start = xml.find(&format!("<{name} ")).or_else(|| xml.find(&format!("<{name}>")))?;
+        let open_end = start + xml[start..].find('>')?;
+        let is_hex = xml[start..open_end].contains("hexBinary");
+        let end = open_end + 1 + xml[open_end + 1..].find('<')?;
+        Some((is_hex, xml[open_end + 1..end].trim().to_string()))
     };
-    let title_id = tag("title_id")
-        .and_then(|v| u64::from_str_radix(&v, 16).ok())
-        .context("meta.xml has no title id")?;
-    let version = tag("title_version")
-        .and_then(|v| v.parse::<u32>().ok().or_else(|| u32::from_str_radix(&v, 16).ok()))
-        .context("meta.xml has no title version")?;
-    Ok(UpdateInfo { title_id, version })
+    let num = |(hex, v): (bool, String)| if hex { u64::from_str_radix(&v, 16).ok() } else { v.parse().ok() };
+    let (_, id) = tag("title_id")?;
+    Some(UpdateInfo {
+        title_id: u64::from_str_radix(&id, 16).ok()?,
+        version: u32::try_from(num(tag("title_version")?)?).ok()?,
+    })
 }
 
 /// Find a Splatoon update among a .wua's top-level folders ("<titleid>_v<version>").
@@ -207,6 +248,30 @@ mod tests {
         let u = inspect(&d.path().join("code/Gambit.rpx")).unwrap();
         assert_eq!(u, UpdateInfo { title_id: 0x0005_000E_1017_6900, version: 288 });
         assert!(u.is_current());
+    }
+
+    #[test]
+    fn reads_encrypted_download_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let mut tmd = vec![0u8; 0x200];
+        tmd[..4].copy_from_slice(&[0, 1, 0, 4]);
+        tmd[0x18C..0x194].copy_from_slice(&0x0005_000E_1017_6900u64.to_be_bytes());
+        tmd[0x1DC..0x1DE].copy_from_slice(&288u16.to_be_bytes());
+        std::fs::write(d.path().join("title.tmd"), &tmd).unwrap();
+        std::fs::write(d.path().join("00000000.app"), b"x").unwrap();
+        let u = inspect(&d.path().join("00000000.app")).unwrap();
+        assert_eq!(u, UpdateInfo { title_id: 0x0005_000E_1017_6900, version: 288 });
+        let layout = Layout::new(d.path().join("launcher"));
+        install(&layout, &d.path().join("title.tmd")).unwrap();
+        assert_eq!(installed(&layout).unwrap().version, 288);
+    }
+
+    #[test]
+    fn reads_hex_version_from_app_xml() {
+        let xml = r#"<app type="complex"><version type="unsignedInt" length="4">16</version>
+            <title_id type="hexBinary" length="8">0005000E10176900</title_id>
+            <title_version type="hexBinary" length="2">0120</title_version></app>"#;
+        assert_eq!(parse_title_xml(xml), Some(UpdateInfo { title_id: 0x0005_000E_1017_6900, version: 288 }));
     }
 
     #[test]
