@@ -1,1 +1,1 @@
-{ "name": "Inkwell Core", "version": "0.2.0", "description": "Base pack for the network: boots straight into the battle lobby." }
+{ "name": "Inkwell Core", "version": "0.3.0", "description": "Base pack for the network: boots straight into the battle lobby; the host can start a battle with fewer than 8 players." }

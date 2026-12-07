@@ -3,3 +3,7 @@
 moduleMatches = 0x659C782E
 # The boot scene's FirstScene default, "Plaza" -> "Lobby" (same length, so the string fits in place).
 0x101073D8 = .string "Lobby"
+
+# Start a battle with fewer than 8 players: the host holds L + R + D-pad Down and presses +.
+# The game's own "start now" shortcut, normally only on debug units: skip its debug check.
+0x02168AB4 = li r3, 1
