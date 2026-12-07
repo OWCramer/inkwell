@@ -6,6 +6,8 @@ Splatoon (2.12.1) battle traffic between players, as seen by the Inkwell runtime
   runtime sends or receives: `time S|R local_port peer length hex`.
 - `run-logged.sh`: starts one runtime copy with the logger.
 - `parse.py`: splits Pia packets into messages and counts them by protocol.
+- `clone.py`: unpacks Clone protocol (`0x2400`) messages: header, zlib stream, records.
+- `state.py`: decodes and encodes the player state record (round-trips all 2,910 recorded states).
 - `captures/` (not committed): 2026-12-07, two runtime copies on one Mac, a full 1v1 Turf War
   on the live server. Matchmake session 8; its session key is next to the logs.
 
@@ -27,9 +29,43 @@ Splatoon (2.12.1) battle traffic between players, as seen by the Inkwell runtime
   - Session/mesh (`0x0200`), clock sync (`0x0210`), RTT (`0x0600`), keep-alive (`0x00c0`),
     NAT (`0x0400`), station (`0x0100`).
 
+## Clone protocol (`0x2400`), as Splatoon uses it
+
+Each message is a short header, then a zlib stream (`78 01`, compression level 1) cut with a sync
+flush (`00 00 ff ff`), then a 6-byte trailer (`03 00` + two 16-bit values).
+
+- Header: `03 d3`, a 16-bit message sequence, a kind byte (1, 2 or 3), a station byte (`00` or
+  `fd`), five zero bytes, and the clone id. Clone ids seen: `02` (match/session info), `03`,
+  `d1` (the player), `d2` (acknowledgements).
+- The decompressed stream is records of `kind, length, body`:
+  - `10 3c`: player state, 60 bytes, about 15 per second (see below).
+  - `30 31` / `30 2d` on clone `d1`: elements 1 and 2, with a 16-bit sequence and their own bit-packed
+    payload. Probably shots and paint; not decoded yet.
+  - `30 07` on clone `d2`: `0001|0002` element, `04`, 16-bit sequence: acknowledges elements 1 and 2.
+  - `20 1a` and `10 5c` on clone `02`: match and session data.
+
+### Player state record (`Game::PlayerClone`)
+
+Written by the function at `0x2669e80` in the 2.12.1 RPX. Field widths, bases and the order are
+in `state.py`. Bytes 0-1 are kind and length, 2-5 are zero, and 6-7 are a frame counter. Bytes
+8-59 are a 52-byte buffer packed least-significant bit first. A fixed-point field stores
+`round((value - base) * 2**frac)`.
+
+What the fields look like so far:
+
+- `px py pz`: position in world units (15+10 bits, base -16383).
+- `a0 a1 a2`: velocity, about ±1 per frame while moving.
+- `v0 v1 v2`: the surface normal: (0,1,0) on the ground, (0,0,1) on a wall.
+- `w0 w1 w2`: horizontal facing direction (y = 0, length 1).
+- `d1`: ink tank level (1.0 full, drops to about 0.78 while shooting).
+- `flags`: 32 bits that change on every record. This may be a hash or random value; it needs
+  checking against `DisconnectByMemoryHash` before a bot can send states.
+- `r27`, `r15`, `r13`, `r7`, `r8`: state bitfields and counters (squid form, special gauge,
+  respawn, ...), not identified yet.
+
 ## Runtime bug found on the way
 
 `nn_ac` `_GetLocalIPAndSubnetMask` is only implemented on Windows. On macOS and Linux it
 always returns 192.168.0.100, so two Mac or Linux players on the same home network can't
 connect directly to each other (error 118-0006) unless their router hairpins NAT.
-`INKWELL_UDP_LOOPBACK100` works around it for local tests only.
+`INKWELL_UDP_LOOPBACK100` works around it for local tests only. Fixed in runtime 2.6.1.
