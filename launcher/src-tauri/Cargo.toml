@@ -1,6 +1,6 @@
 [package]
 name = "inkwell-launcher"
-version = "0.1.9"
+version = "0.1.10"
 description = "Inkwell launcher"
 authors = ["Inkwell"]
 edition = "2024"
