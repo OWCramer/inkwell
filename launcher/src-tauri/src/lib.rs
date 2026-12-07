@@ -17,6 +17,7 @@ mod runtime;
 mod savedata;
 mod setup;
 mod state;
+mod update;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -73,6 +74,10 @@ struct Status {
     /// Why the update server couldn't be reached, when offline.
     server_error: Option<String>,
     game_path: Option<PathBuf>,
+    /// The game update in use (installed by the launcher, or bundled in the game's .wua).
+    game_update: Option<update::UpdateInfo>,
+    /// Online play needs update 2.12.1 and it isn't there.
+    needs_update: bool,
     online_files: setup::OnlineFiles,
     /// Account signed in through the launcher.
     account: Option<account::AccountInfo>,
@@ -162,12 +167,15 @@ fn build_status(app: &App, online: bool) -> Status {
             });
         }
     }
+    let game_update = current_update(app, &s);
     Status {
         network_name: m.as_ref().map(|m| m.network.name.clone()),
         manifest_url: app.manifest_url.clone(),
         online,
         server_error: if online { None } else { app.server_error.lock().unwrap().clone() },
         game_path: s.game_path.clone(),
+        game_update,
+        needs_update: !game_update.is_some_and(|u| u.is_current()),
         online_files: setup::online_files(&app.layout, s.persistent_id),
         account: s.account.clone(),
         can_sign_in: m.as_ref().is_some_and(|m| m.network.account_api.is_some()),
@@ -191,6 +199,25 @@ async fn refresh(app: TauriState<'_, App>) -> Result<Status, String> {
 fn set_game_path(app: TauriState<'_, App>, path: PathBuf) -> Result<Status, String> {
     let resolved = setup::resolve_game_path(&path).map_err(err)?;
     app.update_state(|s| s.game_path = Some(resolved))?;
+    Ok(build_status(&app, true))
+}
+
+/// The newest update available to the game: one the launcher installed, or one inside the game's .wua.
+fn current_update(app: &App, s: &State) -> Option<update::UpdateInfo> {
+    let bundled = s.game_path.as_deref().and_then(update::bundled_in_game);
+    [update::installed(&app.layout), bundled].into_iter().flatten().max_by_key(|u| u.version)
+}
+
+#[tauri::command]
+async fn set_update_path(handle: AppHandle, app: TauriState<'_, App>, path: PathBuf) -> Result<Status, String> {
+    if app.busy.swap(true, Ordering::SeqCst) {
+        return Err("busy, try again in a moment".into());
+    }
+    emit_progress(&handle, "Copying the game update", 0, None);
+    let layout = app.layout.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || update::install(&layout, &path)).await;
+    app.busy.store(false, Ordering::SeqCst);
+    res.map_err(err)?.map_err(err)?;
     Ok(build_status(&app, true))
 }
 
@@ -436,6 +463,9 @@ async fn play(handle: AppHandle, app: TauriState<'_, App>) -> Result<(), String>
 
 async fn prepare_and_launch(handle: &AppHandle, app: &App) -> Result<(), String> {
     let game = app.snapshot().game_path.clone().ok_or("choose your game dump first")?;
+    if !current_update(app, &app.snapshot()).is_some_and(|u| u.is_current()) {
+        return Err("online play needs the game's last update (2.12.1): choose your update dump first".into());
+    }
 
     // Nothing to play online with yet: make a guest, like "just press Play".
     let can_sign_in = current_manifest(app).await.is_ok_and(|m| m.network.account_api.is_some());
@@ -546,6 +576,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             refresh,
             set_game_path,
+            set_update_path,
             import_online_files,
             sign_in,
             sign_up,

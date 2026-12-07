@@ -10,6 +10,8 @@ type Status = {
   online: boolean;
   serverError: string | null;
   gamePath: string | null;
+  gameUpdate: { titleId: number; version: number } | null;
+  needsUpdate: boolean;
   onlineFiles: { otp: boolean; seeprom: boolean; account: boolean; systemCerts: boolean };
   account: { username: string; miiName: string; pid: number; guest: boolean } | null;
   canSignIn: boolean;
@@ -53,6 +55,13 @@ function render(s: Status) {
   const hasGame = !!s.gamePath;
   setStep("step-game", hasGame);
   $("game-sub").textContent = hasGame ? fileName(s.gamePath!) : "Choose your own Splatoon dump";
+
+  setStep("step-update", !s.needsUpdate);
+  $("update-sub").textContent = !s.needsUpdate
+    ? `Version 2.12.1 (v${s.gameUpdate!.version}) installed`
+    : s.gameUpdate
+      ? `You have v${s.gameUpdate.version}; online play needs 2.12.1. Choose that update`
+      : "Online play needs the 2.12.1 update. Choose your update dump";
 
   const of = s.onlineFiles;
   const onlineReady = of.otp && of.seeprom && of.account;
@@ -107,7 +116,7 @@ function render(s: Status) {
     : `<li class="muted">No custom content on this network yet.</li>`;
 
   const play = $<HTMLButtonElement>("play");
-  play.disabled = working || s.running || s.busy || !hasGame || s.networkName === null;
+  play.disabled = working || s.running || s.busy || !hasGame || s.needsUpdate || s.networkName === null;
   play.textContent = s.running ? "Playing" : s.updatesPending.length ? "Update & Play" : "Play";
 }
 
@@ -157,6 +166,23 @@ async function pickGame() {
   if (!path) return;
   const s = await call<Status>("set_game_path", { path });
   if (s) render(s);
+}
+
+async function pickUpdate() {
+  // A .wua, or any file in an extracted update folder (e.g. meta/meta.xml or code/Gambit.rpx).
+  const path = await open({
+    title: "Choose your Splatoon update (2.12.1)",
+    multiple: false,
+    filters: [{ name: "Wii U update", extensions: ["wua", "xml", "rpx"] }],
+  });
+  if (!path) return;
+  working = true;
+  if (status) render(status);
+  const s = await call<Status>("set_update_path", { path });
+  working = false;
+  clearProgress();
+  if (s) render(s);
+  else await refresh();
 }
 
 async function pickOnline() {
@@ -282,6 +308,7 @@ async function play() {
 
 window.addEventListener("DOMContentLoaded", async () => {
   $("pick-game").addEventListener("click", pickGame);
+  $("pick-update").addEventListener("click", pickUpdate);
   $("account-btn").addEventListener("click", onAccountButton);
   $("auth-form").addEventListener("submit", submitAuth);
   $("auth-guest").addEventListener("click", playAsGuest);

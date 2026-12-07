@@ -103,6 +103,11 @@ pub fn apply_settings(layout: &Layout, plan: &SettingsPlan) -> Result<()> {
     set_text(&mut root, "fullscreen", if g.fullscreen { "true" } else { "false" });
     set_text(&mut root, "proxy_server", plan.proxy_server.unwrap_or(""));
 
+    // Where the emulator looks for the game update the player supplied.
+    let paths = child_mut(&mut root, "GamePaths");
+    paths.children.clear();
+    push_text(paths, "Entry", &layout.titles_dir().to_string_lossy());
+
     // Active account.
     let account = child_mut(&mut root, "Account");
     set_text(account, "PersistentId", &plan.persistent_id.to_string());

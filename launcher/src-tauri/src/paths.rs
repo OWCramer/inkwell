@@ -69,6 +69,11 @@ impl Layout {
         self.graphic_packs_dir().join(MANAGED_PACK_DIR)
     }
 
+    /// Game updates the player supplied; the emulator scans this folder for titles.
+    pub fn titles_dir(&self) -> PathBuf {
+        self.root.join("titles")
+    }
+
     pub fn mlc_dir(&self) -> PathBuf {
         self.profile_dir().join("mlc01")
     }
