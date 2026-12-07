@@ -81,7 +81,7 @@ pub fn install(layout: &Layout, picked: &Path) -> Result<UpdateInfo> {
     let staging = layout.root.join("titles.tmp");
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
-    if picked.is_file() {
+    if picked.is_file() && has_ext(picked, "wua") {
         let name = picked.file_name().context("bad file name")?;
         std::fs::copy(picked, staging.join(name)).context("couldn't copy the update")?;
     } else if let Some(dir) = nus_root(picked) {
@@ -92,6 +92,9 @@ pub fn install(layout: &Layout, picked: &Path) -> Result<UpdateInfo> {
     }
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::rename(&staging, &dir).context("couldn't install the update")?;
+    if installed(layout) != Some(info) {
+        bail!("the update was copied but couldn't be read back from {}", dir.display());
+    }
     Ok(info)
 }
 
@@ -261,7 +264,8 @@ mod tests {
         std::fs::write(d.path().join("00000000.app"), b"x").unwrap();
         let u = inspect(&d.path().join("00000000.app")).unwrap();
         assert_eq!(u, UpdateInfo { title_id: 0x0005_000E_1017_6900, version: 288 });
-        let layout = Layout::new(d.path().join("launcher"));
+        let home = tempfile::tempdir().unwrap();
+        let layout = Layout::new(home.path().join("launcher"));
         install(&layout, &d.path().join("title.tmd")).unwrap();
         assert_eq!(installed(&layout).unwrap().version, 288);
     }
@@ -319,6 +323,22 @@ mod tests {
         eprintln!("{found:x?}");
         assert!(!found.is_empty());
         eprintln!("bundled update: {:?}", bundled_in_game(Path::new(&path)));
+    }
+
+    #[test]
+    fn picking_a_file_inside_the_folder_installs_the_whole_folder() {
+        for pick in ["code/app.xml", "code/Gambit.rpx", "meta/meta.xml"] {
+            let d = tempfile::tempdir().unwrap();
+            let src = d.path().join("dump");
+            update_folder(&src, "0005000E10176900", "288");
+            std::fs::write(src.join("code/app.xml"), "<app><title_id type=\"hexBinary\">0005000E10176900</title_id><title_version type=\"hexBinary\">0120</title_version></app>").unwrap();
+            std::fs::write(src.join("content/data.pack"), b"x").unwrap();
+            let layout = Layout::new(d.path().join("launcher"));
+            install(&layout, &src.join(pick)).unwrap();
+            let copied = layout.titles_dir().join("0005000e10176900");
+            assert!(copied.join("content/data.pack").is_file(), "{pick}");
+            assert!(copied.join("meta/meta.xml").is_file(), "{pick}");
+        }
     }
 
     #[test]
