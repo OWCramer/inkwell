@@ -1,1 +1,1 @@
-{ "name": "Inkwell Core", "version": "0.1.0", "description": "Base pack for the network. Empty for now; custom patches and content go here." }
+{ "name": "Inkwell Core", "version": "0.2.0", "description": "Base pack for the network: boots straight into the battle lobby." }

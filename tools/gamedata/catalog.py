@@ -1,6 +1,9 @@
 """Build the loadout catalog (weapon and gear IDs and English names) from a Splatoon dump.
 
     python3 tools/gamedata/catalog.py Splatoon.wua > server/updates/catalog.json
+    python3 tools/gamedata/catalog.py GAME_FOLDER UPDATE_FOLDER > server/updates/catalog.json
+
+Takes a .wua, or extracted folders (code/content/meta); with several, later ones win.
 
 Reads only tables and names (Mush/*.byaml, CommonMsg_USen); nothing else from the
 game is copied. If the archive holds the update (v288), its files win over the base game.
@@ -28,10 +31,33 @@ def latest(files, suffix):
         sys.exit(f"{suffix} not found in the dump")
     return best[1], best[0]
 
-def main(path):
+def folder_version(root):
+    xml = open(os.path.join(root, "code", "app.xml"), encoding="utf-8").read()
+    return int(re.search(r"<title_version[^>]*>([0-9A-Fa-f]+)<", xml).group(1), 16)
+
+def opener(path):
+    """A function: path suffix (e.g. content/Pack/Static.pack) -> (bytes, title version) or None."""
+    if os.path.isdir(path):
+        version = folder_version(path)
+        def load(suffix):
+            f = os.path.join(path, *suffix.split("/"))
+            return (open(f, "rb").read(), version) if os.path.isfile(f) else None
+        return load
     w = Wua(path); files = w.files()
     def load(suffix):
+        if not any(p.endswith("/" + suffix) for p in files):
+            return None
         p, v = latest(files, suffix); o, s = files[p]; return w.read(o, s), v
+    return load
+
+def main(*paths):
+    sources = [opener(p) for p in paths]
+    def load(suffix):
+        for src in reversed(sources):
+            got = src(suffix)
+            if got:
+                return got
+        sys.exit(f"{suffix} not found in the dump")
     static, version = load("content/Pack/Static.pack")
     mush = sarc(static)
     msg = sarc(load("content/Message/CommonMsg_USen.szs")[0])
@@ -59,4 +85,4 @@ def main(path):
     print()
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

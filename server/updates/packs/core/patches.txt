@@ -1,0 +1,5 @@
+# Splatoon 2.12.1 (v288): boot straight into the battle lobby instead of Inkopolis Plaza.
+[Inkwell_BootToLobby_V288]
+moduleMatches = 0x659C782E
+# The boot scene's FirstScene default, "Plaza" -> "Lobby" (same length, so the string fits in place).
+0x101073D8 = .string "Lobby"
