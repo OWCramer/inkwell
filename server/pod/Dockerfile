@@ -37,6 +37,9 @@ WORKDIR /app
 COPY stack/repos/account/package.json stack/repos/account/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY stack/repos/account/ ./
+# Inkwell: invite-only sign-up (off until switched on with admin.mjs)
+COPY pod/patches/account-invite-only.patch /tmp/
+RUN rm -rf .git && git apply /tmp/account-invite-only.patch
 RUN npm run build && npm prune --omit=dev && rm -rf src .git
 
 FROM node:20-bookworm AS boss

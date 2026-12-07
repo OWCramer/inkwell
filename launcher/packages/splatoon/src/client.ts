@@ -39,7 +39,7 @@ export interface SplatoonClient {
 
   account: {
     signIn(credentials: { username: string; password: string }): Promise<Status>;
-    signUp(details: { username: string; email: string; miiName: string; password: string }): Promise<Status>;
+    signUp(details: { username: string; email: string; miiName: string; password: string; inviteCode?: string | null }): Promise<Status>;
     playAsGuest(): Promise<Status>;
     signOut(): Promise<Status>;
     /** Use files dumped from a real Wii U instead of a network account. */

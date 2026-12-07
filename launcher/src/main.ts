@@ -272,6 +272,7 @@ async function submitAuth(e: SubmitEvent) {
             email: v("email"),
             miiName: v("miiName"),
             password: v("password"),
+            inviteCode: v("inviteCode") || null,
           });
     form.reset();
     $<HTMLDialogElement>("auth").close();

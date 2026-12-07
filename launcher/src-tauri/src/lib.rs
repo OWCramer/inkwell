@@ -497,8 +497,15 @@ async fn create_guest(app: &App) -> Result<Status, String> {
         email: &g.email,
         mii_name: account::GUEST_MII_NAME,
         password: &g.password,
+        invite_code: None,
     };
-    let token = client.register(&form).await.map_err(err)?;
+    let token = client.register(&form).await.map_err(|e| {
+        if e.to_string().contains("invite code") {
+            "This server is invite-only: create an account with an invite code to play".to_string()
+        } else {
+            err(e)
+        }
+    })?;
     finish_sign_in(app, &client, &token, &g.password, true).await
 }
 
@@ -515,11 +522,18 @@ async fn sign_up(
     email: String,
     mii_name: String,
     password: String,
+    invite_code: Option<String>,
 ) -> Result<Status, String> {
     ensure_not_running(&app)?;
     let m = current_manifest(&app).await?;
     let client = account::AccountClient::new(&m.network).map_err(err)?;
-    let form = account::SignUp { username: &username, email: &email, mii_name: &mii_name, password: &password };
+    let form = account::SignUp {
+        username: &username,
+        email: &email,
+        mii_name: &mii_name,
+        password: &password,
+        invite_code: invite_code.as_deref(),
+    };
     let token = client.register(&form).await.map_err(err)?;
     finish_sign_in(&app, &client, &token, &password, false).await
 }
@@ -779,7 +793,7 @@ mod sign_in_e2e {
         let client = account::AccountClient::new(&m.network).unwrap();
         let suffix = &account::random_uuid_hex()[..8];
         let (user, pass) = (format!("ink{suffix}"), format!("pw-{suffix}9"));
-        let form = account::SignUp { username: &user, email: &format!("{user}@inkwell.test"), mii_name: "Tester", password: &pass };
+        let form = account::SignUp { username: &user, email: &format!("{user}@inkwell.test"), mii_name: "Tester", password: &pass, invite_code: None };
         let token = client.register(&form).await.unwrap();
 
         // the same username can't be taken twice
@@ -810,6 +824,7 @@ mod sign_in_e2e {
             email: &g.email,
             mii_name: account::GUEST_MII_NAME,
             password: &g.password,
+            invite_code: None,
         };
         let token = client.register(&form).await.unwrap();
         let profile = client.profile(&token).await.unwrap();

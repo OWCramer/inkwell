@@ -10,7 +10,7 @@ export interface Commands {
   set_update_path: { args: { path: string }; result: Status };
   import_online_files: { args: { otp: string; seeprom: string; account: string }; result: Status };
   sign_in: { args: { username: string; password: string }; result: Status };
-  sign_up: { args: { username: string; email: string; miiName: string; password: string }; result: Status };
+  sign_up: { args: { username: string; email: string; miiName: string; password: string; inviteCode?: string | null }; result: Status };
   play_as_guest: { args: void; result: Status };
   sign_out: { args: void; result: Status };
   get_graphics: { args: void; result: GraphicsView };

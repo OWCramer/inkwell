@@ -1,0 +1,69 @@
+diff --git a/src/services/api/routes/v1/register.ts b/src/services/api/routes/v1/register.ts
+index 2b1928b..93790f4 100644
+--- a/src/services/api/routes/v1/register.ts
++++ b/src/services/api/routes/v1/register.ts
+@@ -67,6 +67,36 @@ router.post('/', async (request: express.Request, response: express.Response): P
+ 		}
+ 	}
+ 
++	// * Inkwell: invite-only sign-up. Off unless the inkwell_settings document
++	// * { _id: 'signup', invite_only: true } exists (see /opt/inkwell/admin.mjs).
++	const inviteCode = request.body.invite_code?.trim();
++	const signupSettings = await databaseConnection().collection('inkwell_settings').findOne({ _id: 'signup' as unknown as never });
++	const inviteOnly = signupSettings?.invite_only === true;
++
++	if (inviteOnly) {
++		if (!inviteCode) {
++			response.status(400).json({
++				app: 'api',
++				status: 400,
++				error: 'An invite code is required to create an account'
++			});
++
++			return;
++		}
++
++		const invite = await databaseConnection().collection('inkwell_invites').findOne({ code: inviteCode, uses_left: { $gt: 0 } });
++
++		if (!invite) {
++			response.status(400).json({
++				app: 'api',
++				status: 400,
++				error: 'That invite code is not valid or has been used up'
++			});
++
++			return;
++		}
++	}
++
+ 	if (!email || email === '') {
+ 		response.status(400).json({
+ 			app: 'api',
+@@ -279,6 +309,18 @@ router.post('/', async (request: express.Request, response: express.Response): P
+ 			device_type: 'wiiu',
+ 		});
+ 
++		if (inviteOnly) {
++			const used = await databaseConnection().collection('inkwell_invites').findOneAndUpdate(
++				{ code: inviteCode, uses_left: { $gt: 0 } },
++				{ $inc: { uses_left: -1 }, $push: { used_by: { username, at: new Date() } } as never },
++				{ session }
++			);
++
++			if (!used.value) {
++				throw new Error('invite used up');
++			}
++		}
++
+ 		await nexAccount.generatePID();
+ 		await nexAccount.generatePassword();
+ 
+@@ -353,7 +395,7 @@ router.post('/', async (request: express.Request, response: express.Response): P
+ 		response.status(400).json({
+ 			app: 'api',
+ 			status: 400,
+-			error: 'Password must have combination of letters, numbers, and/or punctuation characters'
++			error: String(error).includes('invite used up') ? 'That invite code is not valid or has been used up' : 'Password must have combination of letters, numbers, and/or punctuation characters'
+ 		});
+ 
+ 		return;

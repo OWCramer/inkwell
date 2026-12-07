@@ -73,6 +73,8 @@ pub struct SignUp<'a> {
     pub email: &'a str,
     pub mii_name: &'a str,
     pub password: &'a str,
+    /// Needed only when the server is invite-only.
+    pub invite_code: Option<&'a str>,
 }
 
 /// HTTP client for this network's account API. Honors the network's proxy and
@@ -106,13 +108,16 @@ impl AccountClient {
     }
 
     pub async fn register(&self, s: &SignUp<'_>) -> Result<String> {
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "username": s.username.trim(),
             "email": s.email.trim(),
             "mii_name": s.mii_name.trim(),
             "password": s.password,
             "password_confirm": s.password,
         });
+        if let Some(code) = s.invite_code.map(str::trim).filter(|c| !c.is_empty()) {
+            body["invite_code"] = code.into();
+        }
         let resp = self.http.post(self.url("v1/register")?).json(&body).send().await;
         Ok(read_json::<Tokens>(resp).await?.access_token)
     }
