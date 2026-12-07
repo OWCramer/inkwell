@@ -159,7 +159,7 @@ async function refresh() {
 async function pickGame() {
   // Allow a file (.wua etc.) first; a dump folder can be picked from the same dialog on macOS.
   const path = await open({
-    title: "Choose your Splatoon dump",
+    title: "Choose your Splatoon dump: a .wua/.wud/.wux, or code/Gambit.rpx in a dump folder",
     multiple: false,
     filters: [{ name: "Wii U game", extensions: ["wua", "wud", "wux", "rpx", "wuhb"] }],
   });
@@ -171,7 +171,7 @@ async function pickGame() {
 async function pickUpdate() {
   // A .wua, or any file in an extracted update folder (e.g. meta/meta.xml or code/Gambit.rpx).
   const path = await open({
-    title: "Choose your Splatoon update (2.12.1)",
+    title: "Choose your 2.12.1 update: a .wua, or code/Gambit.rpx in an update folder",
     multiple: false,
     filters: [{ name: "Wii U update", extensions: ["wua", "xml", "rpx"] }],
   });
