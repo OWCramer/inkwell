@@ -113,8 +113,15 @@ const DEFAULT_MAP: &[(&str, &str)] = &[
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ControlSettings {
-    /// Gyro aiming from the controller's motion sensor, when it has one.
+    /// Gyro aiming from the controller's motion sensor. Also the game's own Motion Controls
+    /// option: off, the right stick aims up and down as well as left and right.
     pub motion: bool,
+    /// The game's camera sensitivity, as its options menu shows it: -5..=5 in steps of 0.5.
+    pub aim_sensitivity: f32,
+    /// Invert vertical aiming.
+    pub invert_y: bool,
+    /// Invert horizontal aiming.
+    pub invert_x: bool,
     /// 0..=1
     pub rumble: f32,
     /// Stick deadzone, 0..=0.9
@@ -125,7 +132,15 @@ pub struct ControlSettings {
 
 impl Default for ControlSettings {
     fn default() -> Self {
-        Self { motion: true, rumble: 0.5, deadzone: 0.15, remap: BTreeMap::new() }
+        Self {
+            motion: false,
+            aim_sensitivity: 0.0,
+            invert_y: false,
+            invert_x: false,
+            rumble: 0.5,
+            deadzone: 0.15,
+            remap: BTreeMap::new(),
+        }
     }
 }
 
@@ -133,6 +148,11 @@ impl ControlSettings {
     pub fn validate(mut self) -> Result<Self> {
         self.rumble = self.rumble.clamp(0.0, 1.0);
         self.deadzone = self.deadzone.clamp(0.0, 0.9);
+        self.aim_sensitivity = if self.aim_sensitivity.is_finite() {
+            (self.aim_sensitivity.clamp(-5.0, 5.0) * 2.0).round() / 2.0
+        } else {
+            0.0
+        };
         for (target, source) in &self.remap {
             if !GAMEPAD_BUTTONS.iter().any(|(n, _)| n == target) {
                 bail!("unknown GamePad input {target:?}");

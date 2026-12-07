@@ -614,7 +614,7 @@ async fn prepare_and_launch(handle: &AppHandle, app: &App) -> Result<(), String>
 
     controls::write_profile(&app.layout, &s.controls).map_err(err)?;
     account::repair_account_dat(&app.layout, s.persistent_id).map_err(err)?;
-    savedata::write_loadout(&app.layout.mlc_dir(), s.persistent_id, &s.loadout)
+    savedata::write_loadout(&app.layout.mlc_dir(), s.persistent_id, &s.loadout, &(&s.controls).into())
         .map_err(|e| format!("couldn't set your loadout: {e:#}"))?;
 
     emit_progress(handle, "Starting", 0, None);

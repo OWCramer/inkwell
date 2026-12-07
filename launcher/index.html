@@ -128,7 +128,10 @@
           Click an input, then press a button or move a stick to change it.</p>
         <div id="c-pads" class="pads"></div>
         <div class="grid">
-          <label class="check"><input type="checkbox" id="c-motion" /> Gyro aiming (controllers with motion sensors)</label>
+          <label class="check"><input type="checkbox" id="c-motion" /> Gyro aiming (off: the right stick aims in every direction)</label>
+          <label>Aim sensitivity <output id="c-sens-out"></output> <input type="range" id="c-sens" min="-5" max="5" step="0.5" /></label>
+          <label class="check"><input type="checkbox" id="c-invert-y" /> Invert up/down</label>
+          <label class="check"><input type="checkbox" id="c-invert-x" /> Invert left/right</label>
           <label>Rumble <input type="range" id="c-rumble" min="0" max="1" step="0.05" /></label>
           <label>Stick deadzone <input type="range" id="c-deadzone" min="0" max="0.5" step="0.01" /></label>
         </div>

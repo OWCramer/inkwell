@@ -98,7 +98,7 @@ export function createMockTransport(options: MockOptions = {}): Transport {
     fullscreen: true, vsync: 1, upscaleFilter: 2, downscaleFilter: 0, stretch: false, showFps: false,
     presets: { graphics: { Resolution: "1920x1080", "Aspect ratio": "16:9" } },
   };
-  let controls: ControlSettings = { motion: true, rumble: 0.5, deadzone: 0.15, remap: {} };
+  let controls: ControlSettings = { motion: false, aimSensitivity: 0, invertY: false, invertX: false, rumble: 0.5, deadzone: 0.15, remap: {} };
   const listeners = new Map<string, Set<(p: unknown) => void>>();
 
   const emit = (event: string, payload: unknown) => listeners.get(event)?.forEach((h) => h(payload));

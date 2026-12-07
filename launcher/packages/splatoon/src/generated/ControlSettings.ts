@@ -2,9 +2,22 @@
 
 export type ControlSettings = { 
 /**
- * Gyro aiming from the controller's motion sensor, when it has one.
+ * Gyro aiming from the controller's motion sensor. Also the game's own Motion Controls
+ * option: off, the right stick aims up and down as well as left and right.
  */
 motion: boolean, 
+/**
+ * The game's camera sensitivity, as its options menu shows it: -5..=5 in steps of 0.5.
+ */
+aimSensitivity: number, 
+/**
+ * Invert vertical aiming.
+ */
+invertY: boolean, 
+/**
+ * Invert horizontal aiming.
+ */
+invertX: boolean, 
 /**
  * 0..=1
  */

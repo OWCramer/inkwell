@@ -7,7 +7,10 @@ type Graphics = {
 };
 type Category = { name: string; options: string[]; selected: string };
 type GraphicsView = { settings: Graphics; packs: { id: string; name: string; categories: Category[] }[] };
-type Controls = { motion: boolean; rumble: number; deadzone: number; remap: Record<string, string> };
+type Controls = {
+  motion: boolean; aimSensitivity: number; invertY: boolean; invertX: boolean;
+  rumble: number; deadzone: number; remap: Record<string, string>;
+};
 type ControlsView = { settings: Controls; bindings: [string, string][] };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -88,12 +91,21 @@ async function onPresetChange() {
 function renderControls(v: ControlsView) {
   controls = v;
   $<HTMLInputElement>("c-motion").checked = v.settings.motion;
+  $<HTMLInputElement>("c-sens").value = String(v.settings.aimSensitivity);
+  showSensitivity();
+  $<HTMLInputElement>("c-invert-y").checked = v.settings.invertY;
+  $<HTMLInputElement>("c-invert-x").checked = v.settings.invertX;
   $<HTMLInputElement>("c-rumble").value = String(v.settings.rumble);
   $<HTMLInputElement>("c-deadzone").value = String(v.settings.deadzone);
   $("c-binds").innerHTML = v.bindings
     .map(([target, source]) => `<div class="bind"><span>${esc(target)}</span><button type="button" data-target="${esc(target)}" class="${
       source !== DEFAULT_LAYOUT[target] ? "changed" : ""}">${esc(LABELS[source] ?? source)}</button></div>`)
     .join("");
+}
+
+function showSensitivity() {
+  const v = Number($<HTMLInputElement>("c-sens").value);
+  $("c-sens-out").textContent = v > 0 ? `+${v}` : String(v);
 }
 
 function currentBindings(): Record<string, string> {
@@ -111,6 +123,9 @@ function setBinding(target: string, source: string) {
 function readControls(): Controls {
   return {
     motion: $<HTMLInputElement>("c-motion").checked,
+    aimSensitivity: Number($<HTMLInputElement>("c-sens").value),
+    invertY: $<HTMLInputElement>("c-invert-y").checked,
+    invertX: $<HTMLInputElement>("c-invert-x").checked,
     rumble: Number($<HTMLInputElement>("c-rumble").value),
     deadzone: Number($<HTMLInputElement>("c-deadzone").value),
     remap: controls?.settings.remap ?? {},
@@ -199,6 +214,7 @@ const DEFAULT_LAYOUT: Record<string, string> = {
 
 export function initSettings() {
   $("settings-btn").addEventListener("click", openSettings);
+  $("c-sens").addEventListener("input", showSensitivity);
   $("settings-cancel").addEventListener("click", close);
   $("settings-save").addEventListener("click", save);
   $<HTMLDialogElement>("settings").addEventListener("close", () => cancelAnimationFrame(poll));

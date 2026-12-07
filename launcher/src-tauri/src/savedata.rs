@@ -33,6 +33,13 @@ const FLAG_RANKED_OPEN: u32 = 1 << 11;
 /// The level-20 narration heard (would otherwise play at every visit at our level 50).
 const FLAG_LEVEL_20: u32 = 1 << 20;
 const STORY_FLAGS: u32 = FLAG_TUTORIAL | FLAG_LOBBY_INTRO | FLAG_RANKED_OPEN | FLAG_LEVEL_20;
+/// The game's control options (2.12.1: read through 0x021AB3F8): camera sensitivity as an f32
+/// in -1..=1 (the menu shows it times 5), then u8 invert up/down, invert left/right, and
+/// Motion Controls.
+const CAMERA_SPEED: usize = 0x14;
+const INVERT_Y: usize = 0x18;
+const INVERT_X: usize = 0x19;
+const MOTION_CONTROLS: usize = 0x1A;
 const EQUIPPED_CLOTHES: usize = 0x180;
 const EQUIPPED_SHOES: usize = 0x184;
 const EQUIPPED_HEAD: usize = 0x188;
@@ -178,8 +185,31 @@ fn own_weapon(d: &mut [u8], id: u32) -> Result<()> {
     Ok(())
 }
 
-/// Equip `l` in save data `d` (in place), adding the items to the inventory if needed.
-pub fn apply(d: &mut [u8], l: &Loadout) -> Result<()> {
+/// The game options the launcher sets, from its control settings.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Options {
+    pub motion: bool,
+    /// -5..=5, as the game's menu shows it.
+    pub sensitivity: f32,
+    pub invert_y: bool,
+    pub invert_x: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { motion: false, sensitivity: 0.0, invert_y: false, invert_x: false }
+    }
+}
+
+impl From<&crate::controls::ControlSettings> for Options {
+    fn from(c: &crate::controls::ControlSettings) -> Self {
+        Self { motion: c.motion, sensitivity: c.aim_sensitivity, invert_y: c.invert_y, invert_x: c.invert_x }
+    }
+}
+
+/// Equip `l` in save data `d` (in place), adding the items to the inventory if needed, and
+/// set the game's control options.
+pub fn apply(d: &mut [u8], l: &Loadout, o: &Options) -> Result<()> {
     l.validate()?;
     check(d)?;
     own_weapon(d, l.weapon)?;
@@ -198,6 +228,11 @@ pub fn apply(d: &mut [u8], l: &Loadout) -> Result<()> {
     // Skip the tutorial (it needs gyro, and re-equips the starter gear when it ends) and the
     // lobby's one-time narrations, which also unlock Ranked. Keep the flags the game set itself.
     put(d, FLAGS_LO, get(d, FLAGS_LO) | STORY_FLAGS);
+    let speed = (o.sensitivity.clamp(-5.0, 5.0) * 2.0).round() / 10.0;
+    put(d, CAMERA_SPEED, speed.to_bits());
+    d[INVERT_Y] = o.invert_y as u8;
+    d[INVERT_X] = o.invert_x as u8;
+    d[MOTION_CONTROLS] = o.motion as u8;
     let crc = crc32fast::hash(&d[BODY..]);
     put(d, CRC_AT, crc);
     Ok(())
@@ -212,12 +247,12 @@ pub fn save_path(mlc: &Path, title: &str, persistent_id: u32) -> PathBuf {
 
 /// Write the loadout into the player's save for every region they have one for. With no save
 /// yet, start one from a fresh save in every region's folder: the game reads only its own.
-pub fn write_loadout(mlc: &Path, persistent_id: u32, l: &Loadout) -> Result<()> {
+pub fn write_loadout(mlc: &Path, persistent_id: u32, l: &Loadout, o: &Options) -> Result<()> {
     let paths: Vec<PathBuf> = TITLES.iter().map(|t| save_path(mlc, t, persistent_id)).collect();
     let existing: Vec<&PathBuf> = paths.iter().filter(|p| p.exists()).collect();
     if existing.is_empty() {
         let mut d = NEW_SAVE.to_vec();
-        apply(&mut d, l)?;
+        apply(&mut d, l, o)?;
         for p in &paths {
             write_atomic(p, &d)?;
         }
@@ -225,7 +260,7 @@ pub fn write_loadout(mlc: &Path, persistent_id: u32, l: &Loadout) -> Result<()> 
     }
     for path in existing {
         let mut d = std::fs::read(path)?;
-        apply(&mut d, l).with_context(|| format!("{}", path.display()))?;
+        apply(&mut d, l, o).with_context(|| format!("{}", path.display()))?;
         write_atomic(path, &d)?;
     }
     Ok(())
@@ -264,7 +299,7 @@ mod tests {
             skin: 3,
             eyes: 4,
         };
-        apply(&mut d, &l).unwrap();
+        apply(&mut d, &l, &Options::default()).unwrap();
         check(&d).unwrap();
         // Equipped and look: offsets from SplatHeX single-field edits.
         assert_eq!(get(&d, 0x18C), 1020);
@@ -282,8 +317,23 @@ mod tests {
         assert_eq!((get(&d, h + 0xC), get(&d, h + 0x10), get(&d, h + 0x14)), (2, 1, 3));
         // Re-applying is stable (no duplicate entries).
         let once = d.clone();
-        apply(&mut d, &l).unwrap();
+        apply(&mut d, &l, &Options::default()).unwrap();
         assert_eq!(d, once);
+    }
+
+    #[test]
+    fn sets_control_options() {
+        let mut d = NEW_SAVE.to_vec();
+        assert_eq!(d[MOTION_CONTROLS], 1, "a fresh save has motion controls on");
+        let o = Options { motion: false, sensitivity: 3.5, invert_y: true, invert_x: false };
+        apply(&mut d, &Loadout::default(), &o).unwrap();
+        assert_eq!(&d[0x18..0x1B], &[1, 0, 0]);
+        assert_eq!(f32::from_bits(get(&d, CAMERA_SPEED)), 0.7);
+        let o = Options { motion: true, sensitivity: -9.0, ..o };
+        apply(&mut d, &Loadout::default(), &o).unwrap();
+        assert_eq!(d[MOTION_CONTROLS], 1);
+        assert_eq!(f32::from_bits(get(&d, CAMERA_SPEED)), -1.0);
+        check(&d).unwrap();
     }
 
     #[test]
@@ -293,10 +343,10 @@ mod tests {
         put(&mut d, 0x20, 1); // flag 32
         let crc = crc32fast::hash(&d[BODY..]);
         put(&mut d, CRC_AT, crc);
-        apply(&mut d, &Loadout::default()).unwrap();
+        apply(&mut d, &Loadout::default(), &Options::default()).unwrap();
         assert_eq!(get(&d, FLAGS_LO), (1 << 21) | STORY_FLAGS);
         assert_eq!(get(&d, 0x20), 1);
-        apply(&mut d, &Loadout::default()).unwrap();
+        apply(&mut d, &Loadout::default(), &Options::default()).unwrap();
         assert_eq!(get(&d, FLAGS_LO), (1 << 21) | STORY_FLAGS);
         check(&d).unwrap();
     }
@@ -304,7 +354,7 @@ mod tests {
     #[test]
     fn starter_gear_gets_unlocked_slots() {
         let mut d = NEW_SAVE.to_vec();
-        apply(&mut d, &Loadout::default()).unwrap();
+        apply(&mut d, &Loadout::default(), &Options::default()).unwrap();
         let h = OWNED_HEAD; // starter hat stays in slot 0
         assert_eq!((get(&d, h), get(&d, h + 4), get(&d, h + 8)), (1, 4, 4));
         assert_eq!(get(&d, h + 0xC), 4);
@@ -315,12 +365,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("inkwell-save-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let mut l = Loadout::default();
-        write_loadout(&dir, 0x8000_0001, &l).unwrap();
+        write_loadout(&dir, 0x8000_0001, &l, &Options::default()).unwrap();
         for t in TITLES {
             check(&std::fs::read(save_path(&dir, t, 0x8000_0001)).unwrap()).unwrap();
         }
         l.weapon = 4030;
-        write_loadout(&dir, 0x8000_0001, &l).unwrap();
+        write_loadout(&dir, 0x8000_0001, &l, &Options::default()).unwrap();
         let d = std::fs::read(save_path(&dir, "10176a00", 0x8000_0001)).unwrap();
         assert_eq!(get(&d, EQUIPPED_WEAPON), 4030);
         let _ = std::fs::remove_dir_all(&dir);
@@ -330,9 +380,9 @@ mod tests {
     fn refuses_foreign_files() {
         let mut d = NEW_SAVE.to_vec();
         d[0x200] ^= 1; // checksum no longer matches
-        assert!(apply(&mut d, &Loadout::default()).is_err());
+        assert!(apply(&mut d, &Loadout::default(), &Options::default()).is_err());
         let mut short = vec![0u8; 100];
-        assert!(apply(&mut short, &Loadout::default()).is_err());
+        assert!(apply(&mut short, &Loadout::default(), &Options::default()).is_err());
     }
 }
 
