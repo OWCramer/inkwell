@@ -53,6 +53,7 @@ const NEW_SAVE: &[u8] = include_bytes!("../resources/new-save.dat");
 
 include!("savedata_weapons.rs");
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GearPick {
@@ -61,6 +62,7 @@ pub struct GearPick {
     pub subs: [u32; 3],
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Loadout {

@@ -17,6 +17,7 @@ pub const VSYNC_MAX: u8 = 2;
 /// Cemu `UpscalingFilter`: 0 linear, 1 bicubic, 2 bicubic hermite, 3 nearest.
 pub const FILTER_MAX: u8 = 3;
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GraphicsSettings {
@@ -73,6 +74,7 @@ pub struct PackPresets {
 }
 
 /// A category as the launcher shows it: the presets currently available and the one in effect.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CategoryView {

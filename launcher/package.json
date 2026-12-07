@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.9",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
@@ -14,7 +17,8 @@
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-process": "^2.4.0",
-    "@tauri-apps/plugin-updater": "^2.14.1"
+    "@tauri-apps/plugin-updater": "^2.14.1",
+    "@inkwell/splatoon": "*"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",

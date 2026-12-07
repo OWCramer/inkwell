@@ -1,0 +1,124 @@
+// What the UI shows, worked out from the status, so every screen agrees.
+import type { Catalog, Gear, ProgressEvent, Status, Weapon } from "./generated";
+
+export type SetupStepId = "game" | "update" | "account" | "content";
+
+export interface SetupStep {
+  id: SetupStepId;
+  title: string;
+  /** One line under the title: what's there, or what's missing. */
+  detail: string;
+  done: boolean;
+  /** What the step's button does, when it has one. */
+  action: "chooseGame" | "chooseUpdate" | "signIn" | "signOut" | "importWiiU" | null;
+  actionLabel: string | null;
+}
+
+export function setupSteps(s: Status): SetupStep[] {
+  const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+  const files = s.onlineFiles;
+  const hasAccount = files.otp && files.seeprom && files.account;
+  const signedIn = !!s.account && !s.account.guest;
+
+  const upToDate = s.updatesPending.length === 0 && s.networkName !== null;
+  return [
+    {
+      id: "game",
+      title: "Your game",
+      detail: s.gamePath ? fileName(s.gamePath) : "Choose your own Splatoon dump",
+      done: !!s.gamePath,
+      action: "chooseGame",
+      actionLabel: s.gamePath ? "Change" : "Choose…",
+    },
+    {
+      id: "update",
+      title: "Game update",
+      detail: !s.needsUpdate
+        ? `Version 2.12.1 (v${s.gameUpdate!.version})`
+        : s.gameUpdate
+          ? `You have v${s.gameUpdate.version}; online play needs 2.12.1`
+          : "Online play needs the 2.12.1 update",
+      done: !s.needsUpdate,
+      action: "chooseUpdate",
+      actionLabel: s.needsUpdate ? "Choose…" : "Change",
+    },
+    {
+      id: "account",
+      title: "Account",
+      detail: signedIn
+        ? `Signed in as ${s.account!.username}`
+        : s.account?.guest && hasAccount
+          ? "Playing as a guest"
+          : hasAccount
+            ? "Using your Wii U account"
+            : s.canSignIn
+              ? "Sign in, or just press Play to play as a guest"
+              : "Import your Wii U account files",
+      // A guest is made automatically on Play, so this never blocks playing on a network with accounts.
+      done: hasAccount || s.canSignIn,
+      action: signedIn ? "signOut" : s.canSignIn ? "signIn" : "importWiiU",
+      actionLabel: signedIn ? "Sign out" : s.canSignIn ? "Sign in" : "Import…",
+    },
+    {
+      id: "content",
+      title: "Updates",
+      detail: !s.online
+        ? `Can't reach the network${s.serverError ? `: ${s.serverError}` : ""}`
+        : upToDate
+          ? "Everything is up to date"
+          : `Will install: ${s.updatesPending.join(", ")}`,
+      done: upToDate,
+      action: null,
+      actionLabel: null,
+    },
+  ];
+}
+
+export interface PlayState {
+  canPlay: boolean;
+  /** Button text: "Play", "Update & Play" or "Playing". */
+  label: string;
+  /** Why Play is disabled, when it is. */
+  reason: string | null;
+}
+
+export function playState(s: Status | null, opts: { pending?: boolean } = {}): PlayState {
+  if (!s) return { canPlay: false, label: "Play", reason: "Loading…" };
+  const label = s.running ? "Playing" : s.updatesPending.length ? "Update & Play" : "Play";
+  const reason = s.running
+    ? "The game is running"
+    : opts.pending || s.busy
+      ? "Working…"
+      : !s.gamePath
+        ? "Choose your game dump first"
+        : s.needsUpdate
+          ? "Choose the 2.12.1 game update first"
+          : s.networkName === null
+            ? "Can't reach the network"
+            : null;
+  return { canPlay: reason === null, label, reason };
+}
+
+/** 0..1 for a progress bar, or null when the size is unknown (show an indeterminate bar). */
+export function progressFraction(p: ProgressEvent | null): number | null {
+  if (!p || !p.total) return null;
+  return Math.min(1, p.done / p.total);
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`;
+}
+
+export type GearSlot = "head" | "clothes" | "shoes";
+export const GEAR_SLOTS: readonly GearSlot[] = ["head", "clothes", "shoes"];
+
+export const findWeapon = (c: Catalog, id: number): Weapon | undefined => c.weapons.find((w) => w.id === id);
+export const findGear = (c: Catalog, slot: GearSlot, id: number): Gear | undefined => c.gear[slot].find((g) => g.id === id);

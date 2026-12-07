@@ -38,6 +38,7 @@ tokio = { version = "1", features = ["fs", "io-util", "process", "rt", "macros"]
 tauri-plugin-process = "2"
 
 [dev-dependencies]
+ts-rs = "12"
 tempfile = "3"
 
 

@@ -37,6 +37,7 @@ pub fn resolve_game_path(picked: &Path) -> Result<PathBuf> {
     Ok(picked.to_path_buf())
 }
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Serialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnlineFiles {

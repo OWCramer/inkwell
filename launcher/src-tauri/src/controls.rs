@@ -109,6 +109,7 @@ const DEFAULT_MAP: &[(&str, &str)] = &[
     ("Home", "guide"),
 ];
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ControlSettings {

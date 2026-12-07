@@ -21,9 +21,11 @@ pub const REQUIRED_VERSION: u32 = 288;
 /// Update title ids for the US, EU and JP releases.
 const UPDATE_TITLE_IDS: [u64; 3] = [0x0005_000E_1017_6900, 0x0005_000E_1017_6A00, 0x0005_000E_1016_2B00];
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
+    #[cfg_attr(test, ts(type = "number"))]
     pub title_id: u64,
     pub version: u32,
 }

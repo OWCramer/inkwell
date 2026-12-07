@@ -20,6 +20,7 @@ use sha2::{Digest, Sha256};
 use crate::manifest::Network;
 use crate::paths::Layout;
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountInfo {

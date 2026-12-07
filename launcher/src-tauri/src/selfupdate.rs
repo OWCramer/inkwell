@@ -10,6 +10,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::App;
 
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct LauncherUpdate {
