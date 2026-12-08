@@ -156,21 +156,38 @@ of `--wua` and `--update`; `--public-address ip[:port]` sets what it tells the o
   probe, joined (four stations, three bots joining 4 s apart in one process), played a full
   match on Fld_SeaPlant00 and left with all four answers `True`; the game's log has
   `HMAC-MD5 check: 46180 ok, 0 bad`.
+- From the pod with the fix, second run (p2, `pod2-service.log`, `pod2p1.log.gz` and `pod2-*.png`
+  in the same directory): game copy 1 behind the home router hosted session 44 and waited alone.
+  After 20 s the service sent three bots (7000 to 7002, public `203.57.40.23:10324` to `10326`).
+  The host's URL was `75.26.147.105:53529`; each bot logged `found station ? (rvcid 1, host) at
+  75.26.147.105:65031: its NAT probe came from there` and was in the mesh within a second, the
+  three of them 4 s apart; the game's lobby listed Guest, Krill, Inky, Nori. Two full matches on
+  Fld_SeaPlant00 in the same session, no communication error: all three bots `0 unacknowledged`
+  both times, splats and deaths both ways (match 1: Inky splatted others 7 times and died 3
+  times), the results screen showed all four players. After match 1 the host answered "Battle
+  again?" with yes and the bots were back in the lobby with it (`phase 1`); after match 2 it
+  answered no and all three bots left within the same second (`peer closed: host left`), status
+  `0 bot(s) playing, 0 session(s)`. The game's UDP log: 36 probes to the bots, 36 replies, 30 ms.
+- A bug that run showed, fixed after it (not yet on the pod): `Walker.go_to` was given an ink
+  patch `(x, y, z, radius)` by `Tactics.refill` and raised `ValueError: both points must have the
+  same number of dimensions` when the patch was not on a cell the bot can reach (three times in
+  match 2; the bot carried on). `go_to` now takes the first three values; `test_server.py` has
+  the case.
 
 ## Not tested
 
-- **The fix from the pod.** The pod still runs the code without it. Also unknown: what source
-  port a bot's packets leave the pod with when the bot sends first (see "Who sends first"; with
-  the fix a bot only sends to the host after the host's probe came in); a match's timing over
-  the internet (probe round trip 30 ms).
+- What source port a bot's packets leave the pod with when the bot sends first (see "Who sends
+  first"; a bot only sends to the host after the host's probe came in).
+- `ports-watch.sh` logs `bot UDP mapping changed` every minute on the pod: RunPod's API returns
+  the same pairs in another order each time and the script compares the text. Harmless (the
+  service reads the same map again), but it should sort before comparing.
 - **A router that does not keep port numbers, or gives each destination its own port.** The bot
   needs the host's probe to arrive (two packets, sent once); if both are lost the bot fails and
   the service sends another.
 - **Bots of two sessions on one port.** Needs two hosts (NOTES-multi.md).
 - **A later real player joining a session with bots from outside**: that player's game
   connects to each bot; on a LAN this worked (run m14).
-- **More than two bots joining one session at the same time** in one process, more than four
-  stations, a second match in the same session, a host leaving in the middle of a battle.
+- More than four stations, a host leaving in the middle of a battle.
 - **What the session row looks like for other modes** (Ranked, Private Battle, Splatfest). The
   filter is what Regular Battle rows have had so far; if another mode has the same values, it
   would get bots too.

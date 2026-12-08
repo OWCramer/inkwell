@@ -9,7 +9,7 @@ log() { echo "[ports] $*"; }
 CTL="supervisorctl -c /etc/inkwell/supervisord.conf"
 while sleep 60; do
   m=$(node /opt/inkwell/runpod-ports.mjs 2>/dev/null) || continue
-  b=$(awk '$1 >= 7000 && $1 <= 7006' <<<"$m")
+  b=$(awk '$1 >= 7000 && $1 <= 7006' <<<"$m" | sort -n)
   if [[ "$b" != "$(cat /run/inkwell-bot-ports 2>/dev/null)" ]]; then
     log "bot UDP mapping changed: $(tr '\n' ' ' <<<"$b")"
     printf '%s\n' "$b" > /run/inkwell-bot-ports.tmp && mv -f /run/inkwell-bot-ports.tmp /run/inkwell-bot-ports

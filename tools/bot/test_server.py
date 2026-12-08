@@ -224,6 +224,10 @@ class StageFileTest(unittest.TestCase):
             n = g1.nearest(0.0, 3.0, 0.0)
             self.assertTrue(g1.ok(n)); self.assertTrue(list(g1.neighbours(n)))
             self.assertTrue(g1.path(n, g1.nearest(80.0, 3.0, 80.0)))
+            # an ink patch (x, y, z, radius) off the grid: the walker heads for the nearest cell it can reach
+            import brain
+            w = brain.Walker(g1, {}, (0.0, 3.0, 0.0))
+            self.assertTrue(w.go_to((5000.0, 3.0, 5000.0, 12.0))); self.assertTrue(w.path)
             # a bot told to leave unknown stages does so
             o = bot.options(leave_unknown_stage=True)
             loop = asyncio.new_event_loop(); asyncio.set_event_loop(loop)

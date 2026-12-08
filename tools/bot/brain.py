@@ -38,6 +38,7 @@ class Walker:
     def go_to(self, pos):
         """Path to the walkable cell nearest to pos. False when there is none."""
         self.find_reachable()
+        pos = tuple(pos[:3])                                # callers also pass ink patches, (x, y, z, radius)
         goal = self.nav.nearest(pos[0], pos[1] + 4, pos[2])
         if goal is None or goal not in self.reach_set:      # not a cell the bot can stand on: the closest one that is
             if not self.reachable: return False
