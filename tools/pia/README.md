@@ -7,6 +7,7 @@ Splatoon (2.12.1) battle traffic between players, as seen by the Inkwell runtime
 - `run-logged.sh`: starts one runtime copy with the logger.
 - `parse.py`: splits Pia packets into messages and counts them by protocol.
 - `clone.py`: unpacks Clone protocol (`0x2400`) messages: header, zlib stream, records.
+- `events.py`: decodes and encodes paint, bullet and death events (round-trips all 14,466 in the captures).
 - `state.py`: decodes and encodes the player state record (round-trips all 2,910 recorded states).
 - `captures/` (not committed): 2026-12-07, two runtime copies on one Mac, a full 1v1 Turf War
   on the live server. Matchmake session 8; its session key is next to the logs.
@@ -36,12 +37,13 @@ flush (`00 00 ff ff`), then a 6-byte trailer (`03 00` + two 16-bit values).
 
 - Header: `03 d3`, a 16-bit message sequence, a kind byte (1, 2 or 3), a station byte (`00` or
   `fd`), five zero bytes, and the clone id. Clone ids seen: `02` (match/session info), `03`,
-  `d1` (the player), `d2` (acknowledgements).
+  `d1 + station index` (each player's own clone: `d1` for player 1, `d2` for player 2).
 - The decompressed stream is records of `kind, length, body`:
   - `10 3c`: player state, 60 bytes, about 15 per second (see below).
-  - `30 31` / `30 2d` on clone `d1`: elements 1 and 2, with a 16-bit sequence and their own bit-packed
-    payload. Probably shots and paint; not decoded yet.
-  - `30 07` on clone `d2`: `0001|0002` element, `04`, 16-bit sequence: acknowledges elements 1 and 2.
+  - `30 31` / `30 2d` / `30 3a`: event elements 1 (paint), 2 (bullet spawn) and 3 (death/respawn),
+    decoded in `events.py`, explained in NOTES-events.md.
+  - `30 07 elem 04 index`: acknowledges an event, sent on the event sender's clone id.
+  - `20 12 0009 ...`: element 9, the once-per-match data-file hash (NOTES-hash.md).
   - `20 1a` and `10 5c` on clone `02`: match and session data.
 
 ### Player state record (`Game::PlayerClone`)
