@@ -58,10 +58,16 @@ What the fields look like so far:
 - `v0 v1 v2`: the surface normal: (0,1,0) on the ground, (0,0,1) on a wall.
 - `w0 w1 w2`: horizontal facing direction (y = 0, length 1).
 - `d1`: ink tank level (1.0 full, drops to about 0.78 while shooting).
-- `flags`: 32 bits that change on every record. This may be a hash or random value; it needs
-  checking against `DisconnectByMemoryHash` before a bot can send states.
+- `yaw`: an angle where 2^32 is a full circle, smooth over time; probably aim or camera yaw.
+  Not a checksum (see NOTES-hash.md).
 - `r27`, `r15`, `r13`, `r7`, `r8`: state bitfields and counters (squid form, special gauge,
   respawn, ...), not identified yet.
+
+## Data-file hash (`DisconnectByMemoryHash`)
+
+See NOTES-hash.md. Once per match each player sends a CRC-based hash of its data files as Clone
+element 9. A client that finds more than half of the other players disagreeing with it
+disconnects itself. Bots must copy the real players' value or not send element 9 at all.
 
 ## Runtime bug found on the way
 
