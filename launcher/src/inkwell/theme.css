@@ -1,0 +1,42 @@
+/* The Inkwell theme for Tailwind v4.
+   Colours follow the active data-theme, so there is no need for dark: variants:
+   bg-surface-raised, text-ink-muted, bg-lime text-on-lime, border-line ... */
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-line: var(--line);
+  --color-outline: var(--outline);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-lime: var(--lime);
+  --color-on-lime: var(--on-lime);
+  --color-lime-text: var(--lime-text);
+  --color-violet: var(--violet);
+  --color-on-violet: var(--on-violet);
+  --color-violet-text: var(--violet-text);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-err: var(--err);
+  --color-focus: var(--focus);
+}
+
+/* Fonts and radii are the same in both themes. "static" keeps the variables on :root
+   even when no utility uses them, because the ik-* component classes read them. */
+@theme static {
+  --font-sans: Rubik, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Paytone One", "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+}
+
+/* the chunky offset shadow under ink buttons; its colour follows the theme */
+@utility shadow-pop { box-shadow: var(--shadow-pop); }
+/* the splat shape as a utility */
+@utility rounded-splat { border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%; }
+
+/* light: and dark: variants, for the rare case a utility must differ by theme */
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+@custom-variant dark (&:where(:root:not([data-theme="light"]), [data-theme="dark"], [data-theme="dark"] *));

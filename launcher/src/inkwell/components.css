@@ -1,0 +1,122 @@
+/* Inkwell components: the ik-* classes. In @layer components, so Tailwind utilities
+   on the same element win (class="ik-btn ik-btn-lime w-full mt-4").
+   Kept in step with the design system's components/bundle.css. */
+@layer components {
+  /* the splat: an uneven blob, the one shape the brand repeats */
+  .ik-blob { border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%; }
+
+  /* ---------- Button ---------- */
+  .ik-btn {
+    position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+    font: 600 15px/20px var(--font-sans); height: 42px; padding: 0 22px; cursor: pointer;
+    border-radius: var(--radius-md); border: 2px solid var(--outline);
+    box-shadow: var(--shadow-pop); transform: translateY(-3px);
+    transition: transform .08s ease-out, box-shadow .08s ease-out;
+  }
+  .ik-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 0 0 0 transparent; }
+  .ik-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .ik-btn:disabled { cursor: not-allowed; opacity: .45; }
+  .ik-btn-lime { background: var(--lime); color: var(--on-lime); }
+  .ik-btn-violet { background: var(--violet); color: var(--on-violet); }
+  .ik-btn-ghost { background: transparent; color: var(--ink); border-color: var(--line); box-shadow: none; }
+  .ik-btn-ghost:active:not(:disabled) { transform: translateY(-2px); }
+  .ik-btn-ghost:hover:not(:disabled) { border-color: var(--violet-text); }
+  .ik-btn-big { font: 400 20px/24px var(--font-display); height: 56px; padding: 0 34px; border-radius: 16px; letter-spacing: .01em; }
+  .ik-btn-sm { font-size: 13px; height: 32px; padding: 0 12px; border-radius: 8px; }
+  /* a little splat that hangs off the corner of the big call to action */
+  .ik-btn-drip { position: absolute; right: -7px; top: -8px; width: 16px; height: 14px; background: inherit; border: 2px solid var(--outline); }
+
+  /* ---------- Badge ---------- */
+  .ik-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 500; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-muted); }
+  .ik-badge::before { content: ""; width: 7px; height: 7px; border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%; background: currentColor; }
+  .ik-badge-plain::before { display: none; }
+  .ik-badge-ok { color: var(--ok); }
+  .ik-badge-warn { color: var(--warn); }
+  .ik-badge-err { color: var(--err); }
+  .ik-badge-lime { color: var(--lime-text); }
+  .ik-badge-violet { color: var(--violet-text); }
+
+  /* ---------- Panel ---------- */
+  .ik-panel { background: var(--surface-raised); border-radius: var(--radius-lg); padding: var(--space-5); }
+  .ik-panel-label { font-size: 11px; line-height: 14px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-muted); margin: 0 0 10px; }
+  .ik-panel-body > * + * { margin-top: var(--space-2); }
+
+  /* ---------- InkMeter ---------- */
+  .ik-meter { display: grid; gap: 6px; }
+  .ik-meter-head { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  .ik-meter-track { position: relative; height: 10px; border-radius: var(--radius-pill); background: var(--surface-sunken); overflow: hidden; }
+  .ik-meter-fill { height: 100%; border-radius: var(--radius-pill); background: var(--lime); transition: width .25s ease-out; }
+  .ik-meter-violet .ik-meter-fill { background: var(--violet); }
+  .ik-meter-low .ik-meter-fill { background: var(--warn); }
+  .ik-meter-busy .ik-meter-fill { width: 30% !important; animation: ik-slosh 1.2s ease-in-out infinite; }
+  @keyframes ik-slosh { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  @media (prefers-reduced-motion: reduce) { .ik-meter-busy .ik-meter-fill { animation: none; width: 100% !important; opacity: .5; } }
+
+  /* ---------- Splat ---------- */
+  .ik-splat { display: inline-block; vertical-align: middle; }
+  .ik-splat-lime { fill: var(--lime); }
+  .ik-splat-violet { fill: var(--violet); }
+  .ik-splat-ink { fill: var(--ink); }
+
+  /* ---------- TurfBar ---------- */
+  .ik-turf { display: grid; gap: var(--space-2); }
+  .ik-turf-scores { display: flex; justify-content: space-between; align-items: baseline; }
+  .ik-turf-score { font: 400 28px/28px var(--font-display); }
+  .ik-turf-a .ik-turf-score { color: var(--lime-text); }
+  .ik-turf-b .ik-turf-score { color: var(--violet-text); text-align: right; }
+  .ik-turf-team { display: grid; gap: 2px; }
+  .ik-turf-name { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  .ik-turf-b .ik-turf-name { text-align: right; }
+  .ik-turf-bar { display: flex; height: 18px; border-radius: var(--radius-pill); overflow: hidden; background: var(--surface-sunken); border: 2px solid var(--outline); }
+  .ik-turf-bar > span { height: 100%; transition: width .4s ease-out; }
+  .ik-turf-bar .a { background: var(--lime); }
+  .ik-turf-bar .b { background: var(--violet); margin-left: auto; }
+
+  /* ---------- PlayerSlot ---------- */
+  .ik-slot { display: flex; align-items: center; gap: var(--space-3); height: 44px; padding: 0 var(--space-3) 0 6px; border-radius: var(--radius-md); background: var(--surface-sunken); }
+  .ik-slot-level { display: grid; place-items: center; width: 34px; height: 34px; background: var(--lime); color: var(--on-lime); font: 400 15px/1 var(--font-display); border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%; flex-shrink: 0; }
+  .ik-slot-violet .ik-slot-level { background: var(--violet); color: var(--on-violet); }
+  .ik-slot-name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ik-slot-tag { font-size: 12px; color: var(--ink-muted); }
+  .ik-slot-empty { background: transparent; border: 2px dashed var(--line); padding-left: var(--space-3); color: var(--ink-muted); }
+  .ik-slot-empty .ik-slot-name { font-weight: 400; }
+  .ik-dots::after { content: "…"; display: inline-block; width: 1em; animation: ik-dots 1.4s steps(4) infinite; overflow: hidden; vertical-align: bottom; }
+  @keyframes ik-dots { from { width: 0; } to { width: 1em; } }
+  @media (prefers-reduced-motion: reduce) { .ik-dots::after { animation: none; } }
+
+  /* ---------- Toggle ---------- */
+  .ik-toggle { display: inline-flex; align-items: center; gap: var(--space-3); cursor: pointer; font-size: 14px; }
+  .ik-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .ik-toggle-track { position: relative; width: 46px; height: 26px; border-radius: var(--radius-pill); background: var(--surface-sunken); border: 2px solid var(--line); transition: background .15s, border-color .15s; flex-shrink: 0; }
+  .ik-toggle-knob { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: var(--ink-muted); border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%; transition: transform .15s ease-out, background .15s; }
+  .ik-toggle input:checked + .ik-toggle-track { background: var(--lime); border-color: var(--outline); }
+  .ik-toggle input:checked + .ik-toggle-track .ik-toggle-knob { transform: translateX(20px) rotate(90deg); background: var(--on-lime); }
+  .ik-toggle input:focus-visible + .ik-toggle-track { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .ik-toggle input:disabled + .ik-toggle-track { opacity: .45; }
+
+  /* ---------- TextField ---------- */
+  .ik-field { display: grid; gap: 6px; }
+  .ik-field-label { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ink); }
+  .ik-field-hint { font-weight: 400; color: var(--ink-muted); }
+  .ik-field input { font: inherit; color: var(--ink); background: var(--surface-sunken); border: 2px solid var(--line); border-radius: var(--radius-sm); height: 38px; padding: 0 var(--space-3); outline: none; }
+  .ik-field input::placeholder { color: var(--ink-muted); }
+  .ik-field input:focus-visible { border-color: var(--focus); }
+  .ik-field-error input { border-color: var(--err); }
+  .ik-field-msg { font-size: 12px; line-height: 16px; color: var(--err); }
+
+  /* ---------- Tabs ---------- */
+  .ik-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: var(--radius-pill); background: var(--surface-sunken); }
+  .ik-tab { font: 600 13px/18px var(--font-sans); color: var(--ink-muted); background: transparent; border: 0; border-radius: var(--radius-pill); padding: 7px 16px; cursor: pointer; }
+  .ik-tab:hover { color: var(--ink); }
+  .ik-tab[aria-selected="true"] { background: var(--violet); color: var(--on-violet); }
+  .ik-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* ---------- SetupStep ---------- */
+  .ik-step { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-sunken); }
+  .ik-step-mark { width: 22px; height: 22px; flex-shrink: 0; display: grid; place-items: center; border-radius: 42% 58% 63% 37% / 45% 40% 60% 55%; border: 2px solid var(--warn); }
+  .ik-step-done .ik-step-mark { background: var(--ok); border-color: var(--ok); }
+  .ik-step-done .ik-step-mark svg { stroke: var(--surface); }
+  .ik-step-main { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+  .ik-step-title { font-weight: 600; }
+  .ik-step-sub { font-size: 12px; line-height: 16px; color: var(--ink-muted); margin-top: 2px; word-break: break-word; }
+}

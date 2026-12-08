@@ -1,0 +1,50 @@
+/* Inkwell tokens, from the design system's tokens.json. Dark is the default;
+   set data-theme="light" on <html> (or any element) for the light theme. */
+:root, [data-theme="dark"] {
+  --surface: #12101a;
+  --surface-raised: #1c1928;
+  --surface-sunken: #262236;
+  --line: #3a3550;
+  --outline: #0a0910;
+  --ink: #f2f0f7;
+  --ink-muted: #9c97ad;
+  --lime: #c6f432;
+  --on-lime: #12101a;
+  --lime-text: #c6f432;
+  --violet: #6d4cff;
+  --on-violet: #ffffff;
+  --violet-text: #ab99ff;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --err: #f87171;
+  --focus: #c6f432;
+  --shadow-pop: 0 6px 0 0 #0a0910;
+}
+[data-theme="light"] {
+  --surface: #f6f4fb;
+  --surface-raised: #ffffff;
+  --surface-sunken: #ebe7f5;
+  --line: #cdc7de;
+  --outline: #17141f;
+  --ink: #17141f;
+  --ink-muted: #5f5a70;
+  --lime: #c6f432;
+  --on-lime: #12101a;
+  --lime-text: #4a6600;
+  --violet: #6d4cff;
+  --on-violet: #ffffff;
+  --violet-text: #5535e6;
+  --ok: #136c34;
+  --warn: #a35204;
+  --err: #c02626;
+  --focus: #5535e6;
+  --shadow-pop: 0 6px 0 0 #cdc7de;
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 18px;
+  --space-6: 24px;
+}

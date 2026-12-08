@@ -1,0 +1,10 @@
+/* Inkwell design system for the launcher: fonts, tokens, the Tailwind theme and
+   the ik-* component classes. Import after Tailwind (see src/styles.css). */
+@import "@fontsource/rubik/400.css";
+@import "@fontsource/rubik/500.css";
+@import "@fontsource/rubik/600.css";
+@import "@fontsource/rubik/700.css";
+@import "@fontsource/paytone-one/400.css";
+@import "./tokens.css";
+@import "./theme.css";
+@import "./components.css";
