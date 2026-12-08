@@ -51,19 +51,21 @@ class PaintableGround:
 
 
 class BotApp(peerlib.App):
-    def __init__(self, args, rng):
-        self.args, self.rng = args, rng
+    def __init__(self, args, rng, log=log):
+        self.args, self.rng, self.log = args, rng, log
         self.game = None
         self.respawns = {}            # stage name -> [respawn dicts]
         self.stages = {}              # stage name -> (Stage, NavGrid)
         self.loading = set()
         self.matches = 0
         self.done = asyncio.Event()
+        self.ask_probes = self.nat_flush = None
         self.reset()
 
     def reset(self):
         self.stage_name = None
         self.host_pos = None
+        self.first_pos = {}           # station -> first real position seen
         self.host_hash = None
         self.hash_sent = False
         self.spawn = None             # (x, y, z), (fx, fz), team
@@ -72,6 +74,7 @@ class BotApp(peerlib.App):
         self.later = []               # [(due clock, element, payload)]
         self.sent = {1: 0, 2: 0, 3: 0}
         self.host_events = {1: 0, 2: 0, 3: 0}
+        self.other_events = {1: 0, 2: 0, 3: 0}
         self.hits = []
         self.dead_until = None
         self.deaths = 0
@@ -97,7 +100,7 @@ class BotApp(peerlib.App):
                 self.respawns[st] = [
                     {'team': o.get('Team'), 'pos': tuple(o['Translate'][k] for k in 'XYZ'), 'rot_y': o['Rotate']['Y']}
                     for o in lay['Objs'] if o.get('UnitConfigName') == 'RespawnPos']
-        log('stage data: respawn points of %d stages read in %.1f s' % (len(self.respawns), time.time() - t))
+        self.log('stage data: respawn points of %d stages read in %.1f s' % (len(self.respawns), time.time() - t))
 
     def load_stage(self, name):
         """Collision and walk grid of one stage (a few seconds; run in a thread)."""
@@ -108,7 +111,7 @@ class BotApp(peerlib.App):
         grid = SafeGrid(st.ground, ((min(xs), min(zs)), (max(xs), max(zs))))
         grid.ground = st.ground
         self.stages[name] = (st, grid)
-        log('stage %s: %d triangles, %d walk cells, loaded in %.1f s' % (name, len(st.triangles), len(grid.nodes), time.time() - t))
+        self.log('stage %s: %d triangles, %d walk cells, loaded in %.1f s' % (name, len(st.triangles), len(grid.nodes), time.time() - t))
 
     def make_safe_grid(self):
         import nav
@@ -137,7 +140,7 @@ class BotApp(peerlib.App):
         self.loading.add(name)
         loop = asyncio.get_event_loop()
         fut = loop.run_in_executor(None, self.load_stage, name)
-        fut.add_done_callback(lambda f: (self.loading.discard(name), f.exception() and log('stage %s failed to load: %r' % (name, f.exception()))))
+        fut.add_done_callback(lambda f: (self.loading.discard(name), f.exception() and self.log('stage %s failed to load: %r' % (name, f.exception()))))
 
     def match_stage(self, pos):
         """(stage, respawn) whose respawn point is nearest to a player's spawn position."""
@@ -151,27 +154,57 @@ class BotApp(peerlib.App):
     # ---------------------------------------------------------------- peer callbacks
 
     def on_joined(self, p):
-        log('in the mesh as station %d; host %r' % (p.index, getattr(p, 'host_name', '?')))
+        self.log('in the mesh as station %d; host %r' % (p.index, getattr(p, 'host_name', '?')))
+        if self.nat_flush: self.nat_flush()
+
+    def on_stations(self, p, links):
+        """Stations that were in the mesh before us: have NEX tell each of them to probe us, then the
+        peer sends them its connect request (as a real joiner does)."""
+        if self.ask_probes: asyncio.ensure_future(self.ask_probes(links))
 
     def on_lobby(self, p, d):
         if d['decided']:
-            log('match decided: stage byte %#x (%s)' % (d['stage'], STAGE_BYTES.get(d['stage'], 'not seen before')))
+            self.log('match decided: stage byte %#x (%s)' % (d['stage'], STAGE_BYTES.get(d['stage'], 'not seen before')))
             self.info_stage = None
+            self.info_teams = None
 
     def on_phase(self, p, phase):
         if phase == 13 and self.finished:
             self.matches += 1
-            log('match %d over' % self.matches)
+            self.log('match %d over' % self.matches)
             if self.args.matches and self.matches >= self.args.matches:
                 asyncio.get_event_loop().call_later(3.0, self.done.set)
+
+    def team_of(self, station):
+        """Team (the stage file's respawn Team index) of a station, from the match info event: its
+        u16 at offset 12 has one bit per station index, set = team 1 (NOTES-multi.md)."""
+        t = getattr(self, 'info_teams', None)
+        return None if t is None else (t >> station) & 1
 
     def on_battle_clones(self, p):
         self.reset()
         self.stage_name = getattr(self, 'info_stage', None) or STAGE_BYTES.get(p.stage_id)
+        team = self.team_of(p.index)
+        pts = [r for r in self.respawns.get(self.stage_name, []) if r['team'] == team]
+        if pts:
+            # one respawn point per player: take them in station order within the team
+            mates = sorted(s['index'] for s in p.stations if self.team_of(s['index']) == team) or [p.index]
+            mine = pts[mates.index(p.index) % len(pts)] if p.index in mates else pts[0]
+            a = math.radians(mine['rot_y'])
+            # teammates sharing a point stand side by side, 10 units apart, like the game spreads its players
+            k = mates.index(p.index) if p.index in mates else 0
+            side = ((k + 1) // 2) * (10.0 if k % 2 else -10.0)
+            self.spawn = ((mine['pos'][0] + math.cos(a) * side, mine['pos'][1] + 4.0, mine['pos'][2] - math.sin(a) * side),
+                          (math.sin(a), math.cos(a)), team)
+            self.want_stage(self.stage_name)
+            self.log('match info: teams bitmap %#x, stations %s: the bot (station %d) is on team %d of %s, spawns at %s'
+                % (self.info_teams, [s['index'] for s in p.stations], p.index, team, self.stage_name, tuple(round(v) for v in self.spawn[0])))
 
     def on_battle_closed(self, p):
-        log('battle over: sent %d states, %d bullets, %d paint events, %d unacknowledged; host sent %d bullets, %d paint; bot died %d times'
-            % (self.states_sent, self.sent[2], self.sent[1], self.unacked(p), self.host_events[2], self.host_events[1], self.deaths))
+        self.log('battle over: sent %d states, %d bullets, %d paint events, %d unacknowledged; host sent %d bullets, %d paint; '
+            'other stations %d bullets, %d paint; bot died %d times'
+            % (self.states_sent, self.sent[2], self.sent[1], self.unacked(p), self.host_events[2], self.host_events[1],
+               self.other_events[2], self.other_events[1], self.deaths))
 
     def unacked(self, p):
         c = p.send_clones.get(0xd1 + p.index)
@@ -180,52 +213,62 @@ class BotApp(peerlib.App):
     def on_reliable(self, p, cid, el, value, station, clock):
         if cid == 0xd1 + p.host_index and el == 9:
             self.host_hash = value
-            log('host data-file hash %s: sending the same' % value.hex())
+            self.log('host data-file hash %s: sending the same' % value.hex())
 
     def on_unreliable(self, p, cid, el, clock, value):
-        if cid != 0xd1 + p.host_index or el != 0 or len(value) != 52: return
+        if not 0xd1 <= cid < 0xdb or cid == 0xd1 + p.index or el != 0 or len(value) != 52: return
         s = statelib.decode(b'\x10\x3c' + struct.pack('>HI', 0, clock) + value)
-        self.host_state = s
         if s['r6'] != 0: return                     # the placeholder before the intro
         pos = (s['px'], s['py'], s['pz'])
+        st = cid - 0xd1
+        if st not in self.first_pos:
+            self.first_pos[st] = pos
+            m = self.match_stage(pos)
+            self.log('station %d spawned at %s: %s team %s (%.0f from the respawn point); match info says team %s'
+                % (st, tuple(round(v) for v in pos), m[1], m[2]['team'], m[0], self.team_of(st)))
+        if cid != 0xd1 + p.host_index: return
+        self.host_state = s
         if self.host_pos is None:
             self.host_pos = pos
-            self.pick_spawn(p, pos)
+            if self.spawn is None: self.pick_spawn(p, pos)
         self.host_now = pos
 
     def on_event(self, p, cid, el, index, station, clock, value):
         h = p.host_index
-        if cid == 0xd1 + h:
-            self.host_events[el] = self.host_events.get(el, 0) + 1
-            if el == 2 and len(value) == 19 and self.walker and not self.args.immortal:
+        if 0xd1 <= cid < 0xdb and cid != 0xd1 + p.index:
+            if cid == 0xd1 + h: self.host_events[el] = self.host_events.get(el, 0) + 1
+            else: self.other_events[el] = self.other_events.get(el, 0) + 1
+            enemy = self.spawn is None or self.team_of(cid - 0xd1) != self.spawn[2] or self.team_of(cid - 0xd1) is None
+            if el == 2 and len(value) == 19 and self.walker and enemy and not self.args.immortal:
                 self.check_hit(p, eventlib._unpack(eventlib.ELEMENT2, value), clock)
             elif el == 3:
-                log('host event 3 (death/respawn): %s' % value.hex())
+                self.log('station %d event 3 (death/respawn): %s' % (cid - 0xd1, value.hex()))
         elif cid == 0xc9 + h and el == 0:
             self.host_result = value
-            log('host result event: %s' % value.hex())
+            self.log('host result event: %s' % value.hex())
         elif cid == 1 and el == 3:
-            log('match info event: %s' % value.hex())
+            self.log('match info event: %s' % value.hex())
             name = STAGE_IDS.get(struct.unpack_from('>H', value, 4)[0]) if len(value) >= 6 else None
             if name:
-                log('match info: stage id %d = %s' % (struct.unpack_from('>H', value, 4)[0], name))
+                self.log('match info: stage id %d = %s' % (struct.unpack_from('>H', value, 4)[0], name))
                 self.info_stage = name
                 self.want_stage(name)
+            if len(value) >= 14: self.info_teams = struct.unpack_from('>H', value, 12)[0]
         elif cid == 0xc8:
-            log('battle start event (clone 0xc8 element %d): %s' % (el, value.hex()))
+            self.log('battle start event (clone 0xc8 element %d): %s' % (el, value.hex()))
         else:
-            log('event on clone %#x element %d: %s' % (cid, el, value.hex()))
+            self.log('event on clone %#x element %d: %s' % (cid, el, value.hex()))
 
     # ---------------------------------------------------------------- playing
 
     def pick_spawn(self, p, host_pos):
         d, name, r = self.match_stage(host_pos)
         if d > 60:
-            log('host spawned at %s: no respawn point within 60 units (nearest %s, %.0f away); the bot stays put'
+            self.log('host spawned at %s: no respawn point within 60 units (nearest %s, %.0f away); the bot stays put'
                 % (tuple(round(v) for v in host_pos), name, d))
             return
         if self.stage_name != name:
-            log('stage found from the host spawn: %s (stage byte %s): add it to STAGE_BYTES' % (name, p.stage_id is not None and hex(p.stage_id)))
+            self.log('stage found from the host spawn: %s (stage byte %s): add it to STAGE_BYTES' % (name, p.stage_id is not None and hex(p.stage_id)))
         self.stage_name = name
         self.want_stage(name)
         mirror = (-r['pos'][0], r['pos'][1], -r['pos'][2])
@@ -233,7 +276,7 @@ class BotApp(peerlib.App):
         mine = min(others, key=lambda o: math.dist(o['pos'], mirror))
         a = math.radians(mine['rot_y'])
         self.spawn = ((mine['pos'][0], mine['pos'][1] + 4.0, mine['pos'][2]), (math.sin(a), math.cos(a)), mine['team'])
-        log('host spawn %s is team %s of %s; bot spawns at %s, team %s'
+        self.log('host spawn %s is team %s of %s; bot spawns at %s, team %s'
             % (tuple(round(v) for v in host_pos), r['team'], name, tuple(round(v) for v in self.spawn[0]), mine['team']))
 
     def make_walker(self, p):
@@ -248,7 +291,7 @@ class BotApp(peerlib.App):
         w.facing = facing
         self.walker = w
         self.shooter = brain.Shooter(w, PaintableGround(st.ground), p.index, team or 0, self.rng)
-        log('bot walking from %s on %s' % (tuple(round(v) for v in start), self.stage_name))
+        self.log('bot walking from %s on %s' % (tuple(round(v) for v in start), self.stage_name))
 
     def state_value(self, fields):
         return statelib.encode(fields, 0)[8:]
@@ -293,7 +336,7 @@ class BotApp(peerlib.App):
               'timer': 0, 'cause': 0, 'what': 12, 'end': b'\x02\x00\x00\x00'}
         p.send_events(0xd1 + p.index, 3, [eventlib.encode(ev)[26:]])
         self.sent[3] += 1
-        log('bot splatted at %s (death %d); respawn at clock %d' % (tuple(round(v) for v in w.pos), self.deaths, self.dead_until))
+        self.log('bot splatted at %s (death %d); respawn at clock %d' % (tuple(round(v) for v in w.pos), self.deaths, self.dead_until))
 
     def respawn(self, p):
         pos, facing, team = self.spawn
@@ -306,7 +349,7 @@ class BotApp(peerlib.App):
               'timer': 120, 'cause': 0, 'what': 119, 'end': b'\x04\x00\x00\x00'}
         p.send_events(0xd1 + p.index, 3, [eventlib.encode(ev)[26:]])
         self.sent[3] += 1
-        log('bot respawned')
+        self.log('bot respawned')
 
     def on_frame(self, p):
         if not p.battle: return
@@ -327,7 +370,7 @@ class BotApp(peerlib.App):
                 self.battle_end_clock = ck
                 # "painting is over": one type 10 paint event, as every player sends at the end
                 p.send_events(cid, 1, [eventlib.encode({'element': 1, 'index': 0, 'clock': 0, 'type': 10, 'object': 254, 'scale': 1.0})[26:]])
-                log('battle time is up at clock %d' % ck)
+                self.log('battle time is up at clock %d' % ck)
         if self.finished or p.phase >= 12:
             self.send_result(p, ck)
             if p.phase < 12 and p.frame >= self.next_state:
@@ -384,7 +427,7 @@ class BotApp(peerlib.App):
         if self.result_sent: return
         if self.host_result is None:
             if self.battle_end_clock is None or ((ck - self.battle_end_clock) & 0xffffffff) < 600: return
-            log('no result event from the host after 5 s; sending zeros')
+            self.log('no result event from the host after 5 s; sending zeros')
             self.host_result = bytes(12)
         # [own points, team 0 paint, team 1 paint]: the host's team totals, and as "own" the bot's
         # team total (right when the bot is alone on its team)
@@ -393,30 +436,77 @@ class BotApp(peerlib.App):
         mine = struct.pack('>III', (t0, t1)[team] if team in (0, 1) else 0, t0, t1)
         if p.send_events(0xc9 + p.index, 0, [mine]):
             self.result_sent = True
-            log('sent result event %s (host: own %d, team 0 %d, team 1 %d; bot team %s)' % (mine.hex(), own, t0, t1, team))
+            self.log('sent result event %s (host: own %d, team 0 %d, team 1 %d; bot team %s)' % (mine.hex(), own, t0, t1, team))
 
 
 # -------------------------------------------------------------------- NEX + glue
 
 class NatTraversal(nattraversal.NATTraversalServer):
-    def __init__(self): super().__init__(); self.probes = []
+    """NEX tells us (InitiateProbe) when a station that is joining wants our NAT probes: the game
+    only sends its connect request to a station after that station has probed it."""
+    def __init__(self, log=log): super().__init__(); self.probes = []; self.peer = None; self.log = log
     async def initiate_probe(self, client, station_to_probe):
-        log('NEX InitiateProbe: peer station %s' % station_to_probe)
+        self.log('NEX InitiateProbe: peer station %s' % station_to_probe)
         self.probes.append(station_to_probe)
+        self.flush()
+    def flush(self):
+        if self.peer is None or self.peer.state != 'mesh': return
+        for u in self.probes:
+            try:
+                self.peer.probe(int(u['RVCID']), int(u['PID']), (u['address'], int(u['port'])))
+            except Exception as e:
+                self.log('InitiateProbe %s: %r' % (u, e))
+        self.probes = []
+
+
+def station_url(addr, port, pid, rvcid, type):
+    return common.StationURL(scheme='prudp', address=addr, port=port, CID=0, PID=pid, RVCID=rvcid, natf=2, natm=1,
+                             probeinit=1, sid=15, stream=0, type=type)
 
 
 async def run(args):
-    rng = random.Random(args.seed)
-    app = BotApp(args, rng)
+    """One or more bots (--bots N) in this process. --ports says how many UDP sockets they share:
+    by default each bot has its own, because the game refuses a second station at an address:port
+    it already knows (NOTES-multi.md). --ports 1 puts them all on one socket."""
+    n = max(1, args.bots)
+    socks, hubs = [], []
+    for i in range(max(1, min(n, args.ports or n))):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.bind(('0.0.0.0', args.pia_port + i if args.pia_port else 0))
+        sock.setblocking(False)
+        socks.append(sock); hubs.append(await peerlib.open_hub(sock))
+    stop = asyncio.Event()
+    loop = asyncio.get_event_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM): loop.add_signal_handler(sig, stop.set)
+    tasks = [asyncio.ensure_future(run_bot(args, k, n, hubs[k % len(hubs)], socks[k % len(socks)].getsockname()[1], stop))
+             for k in range(n)]
+    codes = await asyncio.gather(*tasks, return_exceptions=True)
+    for sock in socks: sock.close()
+    for c in codes:
+        if isinstance(c, BaseException): log('bot failed: %r' % c)
+    log('disconnected')
+    bad = [c for c in codes if c]
+    return (bad[0] if isinstance(bad[0], int) else 1) if bad else 0
+
+
+async def run_bot(args, k, n, hub, pia_port, stop):
+    tag = '[bot %d] ' % k if n > 1 else ''
+    glog = globals()['log']
+    def log(msg): glog(tag + msg)
+    if k: await asyncio.sleep(k * args.stagger)
+    rng = random.Random(None if args.seed is None else args.seed + k)
+    app = BotApp(args, rng, log)
     if args.wua:
         app.load_game()
     else:
         log('no --wua: the bot will join and stand still')
-    manifest = nexjoin.fetch_manifest(args.manifest)
-    net = manifest['network']
-    http = nexjoin.Http(net.get('proxyServer'))
-    acct = nexjoin.get_bot_account(http, net['accountApi'].rstrip('/'), args.bot, args.invite_code)
-    tok = nexjoin.nex_token(http, net['urls']['act'].rstrip('/'), acct)
+    def sign_in():                  # blocking HTTP: keep it off the loop the other bots tick on
+        manifest = nexjoin.fetch_manifest(args.manifest)
+        net = manifest['network']
+        http = nexjoin.Http(net.get('proxyServer'))
+        acct = nexjoin.get_bot_account(http, net['accountApi'].rstrip('/'), args.bot + k, args.invite_code)
+        return acct, nexjoin.nex_token(http, net['urls']['act'].rstrip('/'), acct)
+    acct, tok = await asyncio.get_event_loop().run_in_executor(None, sign_in)
     log('bot %s pid %d; NEX auth server %s:%d' % (acct['username'], tok['pid'], tok['host'], tok['port']))
 
     s = settings.default()
@@ -425,15 +515,7 @@ async def run(args):
     auth = authentication.AuthenticationInfo()
     auth.token = tok['token']; auth.ngs_version = 3; auth.token_type = 1; auth.server_version = 0
     st = {'gid': None, 'host': 0, 'owner': 0, 'participants': {tok['pid']}, 'changed': asyncio.Event(), 'gone': False}
-    natsrv = NatTraversal()
-
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind(('0.0.0.0', args.pia_port))
-    sock.setblocking(False)
-    pia_port = sock.getsockname()[1]
-    stop = asyncio.Event()
-    loop = asyncio.get_event_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM): loop.add_signal_handler(sig, stop.set)
+    natsrv = NatTraversal(log)
 
     async with backend.connect(s, tok['host'], tok['port']) as be:
         async with be.login(str(tok['pid']), tok['password'], auth, [nexjoin.Notifications(st), natsrv]) as client:
@@ -490,12 +572,25 @@ async def run(args):
 
                 mine = dict(pid=tok['pid'], rvcid=rvcid, natm=1, natf=2)
                 p = await peerlib.open_peer(
-                    sock, key=key, gid=gid, name=args.name,
+                    hub=hub, key=key, gid=gid, name=args.name + (str(k + 1) if k else ''),
                     public=dict(mine, addr=new_public['address'], port=pia_port, type=3),
                     private=dict(mine, addr=lan, port=pia_port, type=0),
-                    host_addrs=host_addrs, app=app, log=log,
-                    trace=peerlib.make_trace(args.trace) if args.trace else None)
+                    host_addrs=host_addrs, host_rvcid=host_rvcid or None, app=app, log=log,
+                    trace=peerlib.make_trace(args.trace + ('.%d' % k if k else '')) if args.trace else None)
                 log('session key %s; Pia on UDP %d; trying host at %s' % (key.hex(), pia_port, host_addrs))
+                natsrv.peer = p
+                app.nat_flush = natsrv.flush
+                my_urls = [station_url(lan, pia_port, tok['pid'], rvcid, 0),
+                           station_url(new_public['address'], pia_port, tok['pid'], rvcid, 3)]
+                async def ask_probes(links):
+                    targets = [station_url(l.addrs[0][0], l.addrs[0][1], l.pid, l.rvcid, 0) for l in links if l.addrs]
+                    for mine_url in my_urls:
+                        try:
+                            await nat.request_probe_initiation_ext(targets, mine_url)
+                        except Exception as e:
+                            log('RequestProbeInitiationExt failed: %r' % e)
+                    log('asked the server to have %d station(s) probe us' % len(links))
+                app.ask_probes = ask_probes
                 ticker = asyncio.ensure_future(p.run())
                 waits = [asyncio.ensure_future(stop.wait()), asyncio.ensure_future(app.done.wait()), ticker]
                 if args.seconds: waits.append(asyncio.ensure_future(asyncio.sleep(args.seconds)))
@@ -511,8 +606,6 @@ async def run(args):
                         log('left session %d' % gid)
                     except Exception as e:
                         log('EndParticipation failed: %r' % e)
-    sock.close()
-    log('disconnected')
     return 0
 
 
@@ -520,6 +613,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--manifest', required=True)
     ap.add_argument('--bot', type=int, default=0, help='which stored bot account (tools/bot/.bot-accounts.json)')
+    ap.add_argument('--bots', type=int, default=1, help='run this many bots (accounts --bot, --bot + 1, ...) in this process')
+    ap.add_argument('--ports', type=int, default=0, help='UDP sockets the bots share (default: one each; 1 = all on one socket)')
+    ap.add_argument('--stagger', type=float, default=4.0, help='seconds between the bots\' joins')
     ap.add_argument('--invite-code')
     ap.add_argument('--gid', type=int, default=0, help='join this session id instead of matchmaking')
     ap.add_argument('--attribs')
