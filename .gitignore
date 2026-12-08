@@ -16,3 +16,4 @@ launcher/src-tauri/gen/
 *.local.json
 server/dev-online-files/
 tools/pia/captures/
+tools/bot/.bot-accounts.json
