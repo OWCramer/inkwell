@@ -721,7 +721,8 @@ async def run_bot(args, k, n, hub, pia_port, stop, store):
     o = options(sign_in=sign_in, gid=args.gid, attribs=args.attribs, name=args.name + (str(k + 1) if k else ''),
                 public=public, lan_address=args.lan_address, host_address=args.host_address,
                 trace=args.trace and args.trace + ('.%d' % k if k else ''), seconds=args.seconds, matches=args.matches,
-                no_shoot=args.no_shoot, immortal=args.immortal, hunt=args.hunt)
+                no_shoot=args.no_shoot, immortal=args.immortal, hunt=args.hunt,
+                remote_only=args.remote_only, probe_wait=2.0 if args.remote_only else 0.0)
     app = BotApp(o, random.Random(None if args.seed is None else args.seed + k), log, store)
     app.status_path = args.status and args.status + ('.%d' % k if k else '')
     return await play(o, app, hub, pia_port, stop, log)
@@ -808,7 +809,9 @@ async def play(o, app, hub, pia_port, stop, log=log):
                     trace=peerlib.make_trace(o.trace) if o.trace else None)
                 p.host_probe_wait = o.probe_wait
                 p.remote_only = o.remote_only
-                log('session key %s; Pia on UDP %d (public %s:%d); trying host at %s' % (key.hex(), pia_port, pub_addr, pub_port, host_addrs))
+                # the session key decrypts the match's traffic: only for local test runs that trace it
+                if o.trace: log('session key %s' % key.hex())
+                log('Pia on UDP %d (public %s:%d); trying host at %s' % (pia_port, pub_addr, pub_port, host_addrs))
                 natsrv.peer = p
                 app.nat_flush = natsrv.flush
                 # the peer is listening before the host is asked to probe, so its first probe is not lost
@@ -865,6 +868,7 @@ def main():
     ap.add_argument('--pia-port', type=int, default=0)
     ap.add_argument('--lan-address', help='this machine\'s address on the LAN (default: the one facing the server)')
     ap.add_argument('--public-address', help='ip[:port] the bot is reached at from outside (default: what the server saw, with the Pia port); with --bots the port counts up')
+    ap.add_argument('--remote-only', action='store_true', help='as the server\'s bots: never use a station\'s private address, wait for the host\'s NAT probe')
     ap.add_argument('--host-address', help='ip[:port] to reach the host at, tried first')
     ap.add_argument('--wua', help='the game (.wua): stage collision and respawn points')
     ap.add_argument('--update', help='the game update directory (Pack/Static.pack)')

@@ -477,6 +477,13 @@ class Peer:
             self.send_addr(pia.NAT, 2, pia.build_nat_probe(self.rvcid, True, tick), addr, flags=8)
             if link is None: link = self.find_link(u32(p, 0), addr)
             if link is not None and link.probed is None: link.probed = self.now()
+            # Where the probe really came from is where that station's Pia socket is reached. Its
+            # station URLs need not have it: the public one is the address NEX saw, which is the
+            # station's NEX socket, another port than its Pia socket (seen live from the pod).
+            if link is not None and link.addr is None and link.rvcid == u32(p, 0) and addr not in link.addrs:
+                link.addrs.insert(0, addr)
+                link.probe_sent = 0.0
+                self.log('found %s at %s:%d: its NAT probe came from there, not from one of its station URLs' % (link.label(), addr[0], addr[1]))
         elif port == 2 and len(p) >= 4:
             if link is None: link = self.find_link(u32(p, 0), addr)
             if link is not None and link.probe_ok is None:

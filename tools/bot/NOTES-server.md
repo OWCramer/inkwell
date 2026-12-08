@@ -76,6 +76,14 @@ On the volume: `/data/bots/enabled` (the switch), `accounts.json`, `stages.bin`.
   in through the published port fixes the address the bot's answers leave from. If the bot sent
   first, the pod's NAT could pick another source port and the player's router would drop it.
   This is a precaution, not something seen: see "Not tested".
+- **Where the host really is.** A player's public station URL is the address NEX saw, and that
+  is the game's NEX socket. Its Pia socket is another local port, so behind a router that keeps
+  port numbers the URL's port is not the one Pia answers on (pod run p1: URL
+  `75.26.147.105:65363`, the game's Pia socket and its probes on port 56528). The game's own
+  station list repeats the URL. So the only place the right address shows is the source of the
+  NAT probe the host sends after `RequestProbeInitiationExt`: `peer.on_nat` adds the source
+  address of a station's probe request to that station's addresses and probes it there. A bot
+  that only tried the URLs never got an answer (`peer closed: no answer to NAT probes`).
 - **Accounts.** At its first start with the switch on, the service signs up `INKWELL_BOT_MAX`
   accounts through the account server's normal sign-up (`POST /v1/register`, as `nexjoin.py`
   does): user name `bot-<8 hex>`, a generated password, mail `<name>@bots.invalid`. When sign-up
@@ -134,15 +142,30 @@ of `--wua` and `--update`; `--public-address ip[:port]` sets what it tells the o
   refactored `play()` and the shared stage store; the service's own options (`remote_only`,
   `probe_wait`, `follow_host`) were off.
 
+- From the pod, first run (p1, evidence in `tools/pia/captures/2026-12-08-server/`): game copy 1
+  behind a home router hosted session 43. The service saw it, waited 20 s and sent three bots on
+  7000 to 7002, advertised as `203.57.40.23:11006` to `11008` (RunPod's mapping, read correctly).
+  The game probed each bot there and the bots' answers came back in 30 ms from the same ports, so
+  the published ports work both ways. No bot connected: each probed the host's URL address
+  (the NEX socket's port, see "Where the host really is") and stopped after 20 s; two
+  replacements, then `3 bots failed there` and the session was left alone. The game stayed in its
+  lobby unharmed.
+- The fix (`peer.on_nat`), from the command line on the LAN (run v1): three bots with
+  `--remote-only --public-address <LAN address>`, which gives them the service's `remote_only`
+  and `probe_wait` and only the host's wrong public URL to go on. Each found the host from its
+  probe, joined (four stations, three bots joining 4 s apart in one process), played a full
+  match on Fld_SeaPlant00 and left with all four answers `True`; the game's log has
+  `HMAC-MD5 check: 46180 ok, 0 bad`.
+
 ## Not tested
 
-- **Anything from the pod itself.** The pod does not publish 7000-7006 yet. Unknown until it
-  does: whether RunPod reports the mapping for them the same way; what source port a bot's
-  packets leave the pod with when the bot sends first (see "Who sends first"); a player behind a
-  home router connecting to a bot at a public address; timing over the internet.
-- **The service driving bots against a real game.** The service's own code path was run against a
-  stand-in without Pia, and the bots' Pia code against a real game from the command line; the two
-  together were not run.
+- **The fix from the pod.** The pod still runs the code without it. Also unknown: what source
+  port a bot's packets leave the pod with when the bot sends first (see "Who sends first"; with
+  the fix a bot only sends to the host after the host's probe came in); a match's timing over
+  the internet (probe round trip 30 ms).
+- **A router that does not keep port numbers, or gives each destination its own port.** The bot
+  needs the host's probe to arrive (two packets, sent once); if both are lost the bot fails and
+  the service sends another.
 - **Bots of two sessions on one port.** Needs two hosts (NOTES-multi.md).
 - **A later real player joining a session with bots from outside**: that player's game
   connects to each bot; on a LAN this worked (run m14).
