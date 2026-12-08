@@ -119,4 +119,29 @@
   .ik-step-main { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
   .ik-step-title { font-weight: 600; }
   .ik-step-sub { font-size: 12px; line-height: 16px; color: var(--ink-muted); margin-top: 2px; word-break: break-word; }
+
+  /* ---------- Link button ---------- */
+  .ik-link { font: inherit; font-size: 12px; color: var(--ink-muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; text-align: left; }
+  .ik-link:hover { color: var(--ink); }
+  .ik-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+
+  /* ---------- Select ---------- */
+  .ik-select { position: relative; }
+  .ik-select::after { content: ""; position: absolute; right: 12px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border: solid var(--ink-muted); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
+  .ik-select select { appearance: none; width: 100%; font: inherit; font-size: 13px; color: var(--ink); background: var(--surface-sunken); border: 2px solid var(--line); border-radius: var(--radius-sm); height: 38px; padding: 0 32px 0 var(--space-3); outline: none; cursor: pointer; text-overflow: ellipsis; }
+  .ik-select select:focus-visible { border-color: var(--focus); }
+  .ik-select select:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* ---------- Slider ---------- */
+  .ik-slider-head { display: flex; justify-content: space-between; }
+  .ik-slider-head output { font-weight: 400; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+  .ik-slider { width: 100%; height: 26px; margin: 0; background: transparent; accent-color: var(--lime); cursor: pointer; }
+  .ik-slider:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+  /* ---------- Dialog ---------- */
+  .ik-dialog { width: min(420px, calc(100vw - 32px)); max-height: 86vh; margin: auto; padding: 0; border: 0; border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); box-shadow: 0 30px 80px rgb(0 0 0 / .55); overflow: auto; }
+  .ik-dialog::backdrop { background: rgb(10 8 16 / .7); backdrop-filter: blur(3px); }
+  .ik-dialog-body { padding: var(--space-6); }
+  .ik-dialog-title { font: 400 20px/24px var(--font-display); margin: 0 0 var(--space-4); }
+  .ik-dialog-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-5); }
 }

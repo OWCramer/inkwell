@@ -20,7 +20,34 @@ export function setupSteps(s: Status): SetupStep[] {
   const hasAccount = files.otp && files.seeprom && files.account;
   const signedIn = !!s.account && !s.account.guest;
 
+  let accountDetail: string;
+  let accountLabel: string;
+  if (hasAccount && !files.systemCerts) {
+    accountDetail =
+      (s.account ? `${s.account.guest ? "Guest account" : s.account.username} ready, but ` : "") +
+      "online play still needs Wii U system files (not yet supported without a Wii U)";
+    accountLabel = signedIn ? "Sign out" : "Sign in";
+  } else if (s.account?.guest && hasAccount) {
+    accountDetail = "Playing as a guest. Sign in to keep your name and friends";
+    accountLabel = "Sign in";
+  } else if (signedIn && hasAccount) {
+    accountDetail = `Signed in as ${s.account!.username}`;
+    accountLabel = "Sign out";
+  } else if (hasAccount) {
+    accountDetail = "Using your Wii U account";
+    accountLabel = s.canSignIn ? "Switch" : "Change";
+  } else {
+    accountDetail = s.canSignIn ? "Sign in, or just press Play to play as a guest" : "Import your Wii U account files";
+    accountLabel = s.canSignIn ? "Sign in" : "Import…";
+  }
+
   const upToDate = s.updatesPending.length === 0 && s.networkName !== null;
+  let host = s.manifestUrl;
+  try {
+    host = new URL(s.manifestUrl).host;
+  } catch {
+    // keep the raw URL
+  }
   return [
     {
       id: "game",
@@ -28,42 +55,33 @@ export function setupSteps(s: Status): SetupStep[] {
       detail: s.gamePath ? fileName(s.gamePath) : "Choose your own Splatoon dump",
       done: !!s.gamePath,
       action: "chooseGame",
-      actionLabel: s.gamePath ? "Change" : "Choose…",
+      actionLabel: "Choose…",
     },
     {
       id: "update",
       title: "Game update",
       detail: !s.needsUpdate
-        ? `Version 2.12.1 (v${s.gameUpdate!.version})`
+        ? `Version 2.12.1 (v${s.gameUpdate!.version}) installed`
         : s.gameUpdate
-          ? `You have v${s.gameUpdate.version}; online play needs 2.12.1`
-          : "Online play needs the 2.12.1 update",
+          ? `You have v${s.gameUpdate.version}; online play needs 2.12.1. Choose that update`
+          : "Online play needs the 2.12.1 update. Choose your update dump",
       done: !s.needsUpdate,
       action: "chooseUpdate",
-      actionLabel: s.needsUpdate ? "Choose…" : "Change",
+      actionLabel: "Choose…",
     },
     {
       id: "account",
       title: "Account",
-      detail: signedIn
-        ? `Signed in as ${s.account!.username}`
-        : s.account?.guest && hasAccount
-          ? "Playing as a guest"
-          : hasAccount
-            ? "Using your Wii U account"
-            : s.canSignIn
-              ? "Sign in, or just press Play to play as a guest"
-              : "Import your Wii U account files",
-      // A guest is made automatically on Play, so this never blocks playing on a network with accounts.
-      done: hasAccount || s.canSignIn,
+      detail: accountDetail,
+      done: hasAccount && files.systemCerts,
       action: signedIn ? "signOut" : s.canSignIn ? "signIn" : "importWiiU",
-      actionLabel: signedIn ? "Sign out" : s.canSignIn ? "Sign in" : "Import…",
+      actionLabel: accountLabel,
     },
     {
       id: "content",
       title: "Updates",
       detail: !s.online
-        ? `Can't reach the network${s.serverError ? `: ${s.serverError}` : ""}`
+        ? `Can't reach ${host}${s.serverError ? `: ${s.serverError}` : ""}`
         : upToDate
           ? "Everything is up to date"
           : `Will install: ${s.updatesPending.join(", ")}`,

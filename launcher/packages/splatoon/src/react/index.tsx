@@ -156,7 +156,7 @@ export function useAccount() {
     account: status?.account ?? null,
     canSignIn: !!status?.canSignIn,
     signIn: useAction((c: { username: string; password: string }) => client.account.signIn(c)),
-    signUp: useAction((d: { username: string; email: string; miiName: string; password: string }) =>
+    signUp: useAction((d: { username: string; email: string; miiName: string; password: string; inviteCode?: string | null }) =>
       client.account.signUp(d),
     ),
     playAsGuest: useAction(() => client.account.playAsGuest()),

@@ -88,6 +88,15 @@ function initialStatus(scenario: MockScenario): Status {
   };
 }
 
+// The backend's default layout (DEFAULT_MAP in controls.rs): GamePad input -> controller input.
+const DEFAULT_LAYOUT: Record<string, string> = {
+  A: "east", B: "south", X: "north", Y: "west", L: "lb", R: "rb", ZL: "lt", ZR: "rt", "+": "start", "-": "select",
+  Up: "dup", Down: "ddown", Left: "dleft", Right: "dright", "L stick press": "l3", "R stick press": "r3",
+  "L stick up": "ly-", "L stick down": "ly+", "L stick left": "lx-", "L stick right": "lx+",
+  "R stick up": "ry-", "R stick down": "ry+", "R stick left": "rx-", "R stick right": "rx+",
+  "Show GamePad screen": "touchpad", Home: "guide",
+};
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function createMockTransport(options: MockOptions = {}): Transport {
@@ -143,7 +152,7 @@ export function createMockTransport(options: MockOptions = {}): Transport {
     sign_out: () => set({ account: null, onlineFiles: { ...status.onlineFiles, account: false } }),
     get_graphics: () => graphicsView(),
     set_graphics: ({ settings }) => ((graphics = settings), graphicsView()),
-    get_controls: () => ({ settings: controls, bindings: GAMEPAD_INPUTS.map((b) => [b, controls.remap[b] ?? ""] as [string, string]) }),
+    get_controls: () => ({ settings: controls, bindings: GAMEPAD_INPUTS.map((b) => [b, controls.remap[b] ?? DEFAULT_LAYOUT[b] ?? ""] as [string, string]) }),
     set_controls: ({ settings }) => ((controls = settings), handlers.get_controls()),
     get_loadout: () => ({ loadout, catalog: SAMPLE_CATALOG, subAbilities: [...SUB_ABILITIES] }),
     set_loadout: ({ loadout: l }) => ((loadout = l), null),
