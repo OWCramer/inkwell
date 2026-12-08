@@ -17,3 +17,4 @@ launcher/src-tauri/gen/
 server/dev-online-files/
 tools/pia/captures/
 tools/bot/.bot-accounts.json
+__pycache__/
