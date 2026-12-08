@@ -4,8 +4,10 @@
 # container and cannot run Docker themselves (RunPod pods). Same servers as the
 # compose stack in server/stack, supervised by supervisord.
 #
-# Build context: server/   (needs stack/repos checked out with patches applied)
-#   docker buildx build --platform linux/amd64 -f pod/Dockerfile -t inkwell-server .
+# Build context: server/   (needs stack/repos checked out with patches applied), plus the
+# repository's tools/ as the named context "tools" (the bot service's code):
+#   docker buildx build --platform linux/amd64 --build-context tools=../tools \
+#       -f pod/Dockerfile -t inkwell-server .
 #
 # No secrets are baked in: they are generated on first boot into /data, which
 # should be a persistent volume. See pod/README.md.
@@ -51,6 +53,15 @@ RUN npm run build && npm prune --omit=dev && rm -rf src .git
 
 FROM ${MINIO_IMAGE} AS minio
 
+# --- Bot service: its Python packages (netifaces has no wheel, so a compiler is needed) -------
+FROM ubuntu:24.04 AS bots
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates python3-venv python3-dev gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=tools bot/requirements.txt /tmp/requirements.txt
+RUN python3 -m venv /opt/bots && /opt/bots/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
 # --- Final image ---------------------------------------------------------------
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
@@ -80,11 +91,17 @@ COPY updates/serve.mjs /opt/inkwell/serve.mjs
 # Account-server setup script from the stack (servers collection).
 COPY stack/scripts/run-in-container/update-account-servers-database.js /opt/inkwell/scripts/
 COPY stack/config/mongoose-connect-options.json /opt/inkwell/boss/mongoose-connect-options.json
+# Bot service (tools/bot, tools/pia): code only. Its stage data comes from the game and is
+# never in the image; it is read from /data/bots/stages.bin.
+COPY --from=bots /opt/bots /opt/bots
+COPY --from=tools bot/*.py /opt/inkwell/bots/bot/
+COPY --from=tools bot/formats/*.py /opt/inkwell/bots/bot/formats/
+COPY --from=tools pia/*.py /opt/inkwell/bots/pia/
 COPY pod/rootfs/ /
 
 RUN chmod +x /opt/inkwell/*.sh
 
 # 8080/tcp: game HTTP proxy   6000-6001/udp: friends   6006-6007/udp: Splatoon
-# 8790/http: launcher updates
+# 8790/http: launcher updates   7000-7006/udp: bots
 VOLUME /data
 ENTRYPOINT ["/usr/bin/tini", "--", "/opt/inkwell/entrypoint.sh"]

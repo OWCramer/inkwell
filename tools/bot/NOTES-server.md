@@ -1,0 +1,155 @@
+# Bots on the server: the bot service
+
+Written 2026-12-08. How CPU players are run by the Inkwell server itself, so that a
+player who finds nobody to play with gets a match. Operator's view: `server/pod/README.md`,
+"Bots". What bots can do in a match: `NOTES-live.md`, `NOTES-multi.md`, `NOTES-damage.md`.
+
+## The pieces
+
+| File | What |
+| --- | --- |
+| `daemon.py` | The service. One asyncio process under supervisord (`[program:bots]`). `Planner` decides which sessions get bots, `Service` runs them. |
+| `bot.py` | `play(options, app, hub, port, stop)` is one bot from sign-in to leaving; the command line and the service both use it. `StageStore` holds stage data for all bots of a process. |
+| `stagefile.py`, `extract_stages.py` | The stage data file and how it is made from the game. |
+| `peer.py`, `nexjoin.py`, `tools/pia/` | Pia and NEX, as before. |
+| `test_server.py` | Offline tests (planner, stage file, configuration, the SQL). |
+| `requirements.txt` | What the image installs for the bots. |
+
+In the image: `/opt/inkwell/bots/bot`, `/opt/inkwell/bots/pia`, Python packages in `/opt/bots`.
+On the volume: `/data/bots/enabled` (the switch), `accounts.json`, `stages.bin`.
+
+## Decisions
+
+- **Bots run on the server**, where players cannot change them. **The player always hosts.**
+  A bot only joins by session id (`JoinMatchmakeSession`); it never matchmakes, so it can never
+  be made host by the server at join time.
+- **Which sessions.** Every `INKWELL_BOT_POLL` (2 s) the service reads the registered matchmake
+  sessions from the Splatoon server's Postgres (`matchmaking.gatherings` joined with
+  `matchmaking.matchmake_sessions`; the participants are the `participants` array of pids on the
+  gathering). A session gets bots when all of this holds:
+  - it is a Regular Battle as consoles create it: game mode 0, matchmake system type 1, six
+    attributes with 0 at positions 0, 2, 3 and 5 (what the server's own search compares), no
+    password;
+  - participation is open (the host has not started the match);
+  - the host is a real player, and no bot account is listed that this process does not run;
+  - the set of real players in it has not changed for `INKWELL_BOT_FILL_DELAY` seconds (20).
+    The clock is the service's own, from when it first saw that set of players.
+
+  It then sends `INKWELL_BOT_FILL_TO` (4, at most 8) minus the number of players there. A bot
+  that drops out is replaced while only the players from the first fill are there. As soon as a
+  real player joins after the bots, that session gets no further bots (the bots in it stay).
+- **Leaving.** Bots stay as long as the host keeps the session. They leave when the row is gone,
+  when the host pid changes or is no longer a participant (the service sees it in the table; the
+  bot also hears NEX notifications 110000, 4000 and 109000, and Pia tells it when the host leaves).
+  A session whose host changed while bots were in it gets no bots again: `peer.py` cannot follow a
+  host migration.
+- **Limits.** `INKWELL_BOT_MAX` (30) bots at once over all sessions, one account each. Three
+  bots failing in one session (never connected, or dropped) and that session is left alone.
+  A bot that is not connected 75 s after it started is stopped.
+- **The switch.** `INKWELL_BOTS=1|0` on the container decides; unset, the file `/data/bots/enabled`
+  does (`admin.sh bots on|off`). The service always runs and looks every poll. Off stops new bots
+  only; bots in a session stay until it ends. `admin.sh bots status` prints
+  `/run/inkwell-bots.json`, which the service rewrites every poll.
+- **Ports.** Two stations of one session cannot share an address:port (NOTES-multi.md), so
+  each bot in a session has its own UDP port, and seven ports (7000 to 7006, a full lobby next to
+  one player) serve every session: bots of different sessions share a socket and `peer.Hub` tells
+  their packets apart by the session key (HMAC). A new bot takes the least used port its session
+  does not use yet.
+- **Addresses.** Inside the container NEX sees the bots at 127.0.0.1, and RunPod maps each
+  private port to some public port. So a bot does not use what NEX saw: it tells NEX
+  (`ReplaceURL`, `RequestProbeInitiationExt`) and Pia (its public station location)
+  `PUBLIC_IP:<public port of its socket>`. The mapping is in `/run/inkwell-bot-ports`
+  (`private public` per line), written by `entrypoint.sh` from RunPod's API and rewritten by
+  `ports-watch.sh` when it changes; the service re-reads the file when its time stamp changes.
+  Outside RunPod the mapping is 1:1 and the address is `INKWELL_PUBLIC_IP`. The private station
+  location is the container's own address and the private port; that is what two bots of one
+  session reach each other on.
+- **The bots talk to the servers inside the container**: account server through nginx at
+  `127.0.0.1:80` with the host name as `Host` header (as the game proxy does), NEX at
+  `127.0.0.1:6006`, and the secure server at `127.0.0.1:6007` instead of the public address in the
+  login answer (`nexjoin.secure_server_at`). Nothing depends on the pod reaching its own public
+  address.
+- **Not on the players' network** (`remote_only`): a bot never sends to a station's private
+  (LAN) address unless that station has the bot's own public address, which means another bot.
+- **Who sends first.** A bot waits up to 2 s for the host's NAT probe before probing the host
+  (`probe_wait`): the host probes as soon as NEX passes it the bot's address, and a packet coming
+  in through the published port fixes the address the bot's answers leave from. If the bot sent
+  first, the pod's NAT could pick another source port and the player's router would drop it.
+  This is a precaution, not something seen: see "Not tested".
+- **Accounts.** At its first start with the switch on, the service signs up `INKWELL_BOT_MAX`
+  accounts through the account server's normal sign-up (`POST /v1/register`, as `nexjoin.py`
+  does): user name `bot-<8 hex>`, a generated password, mail `<name>@bots.invalid`. When sign-up
+  is invite-only it runs `/opt/inkwell/admin.sh invite 1 bot` for a code. They are kept in
+  `/data/bots/accounts.json` (mode 600) with the player name each one shows. The service reads no
+  other account's data. An account is not reused for 40 s after its bot left (the server keeps a
+  pid's old connection for a while, NOTES-nex.md).
+- **Player names** come from `INKWELL_BOT_NAMES` or a built-in list (Inky, Blot, Splotch, ...),
+  one per account; two bots in one session get different names where possible.
+- **Stage data.** Bots need each stage's collision and respawn points. `extract_stages.py`
+  reads them from the game (.wua and update) and writes one file with only that: per stage the
+  collision triangles (corners, the normal's y, the flags) and the respawn points; 16 stages, about
+  2 MB. It is game data: it lives on the volume (`/data/bots/stages.bin`), never in the image or
+  the repository (`.gitignore` has the names). Stages are loaded from it when first played (about
+  a second) and shared by all bots. Without the file the service idles and says so. The stage is
+  only known once the host's game has picked it; if there is no data for it the bots leave that
+  session and it gets no bots again (this is logged).
+- **Logs.** Lines start with `[bots]`. Per-shot and per-packet lines of each bot are left out
+  unless `INKWELL_BOT_VERBOSE=1`.
+
+## Running it somewhere else
+
+`INKWELL_BOT_OUTSIDE=<game proxy URL>` makes the service sign in the way a player's game does
+(through the proxy, to the public NEX address) and treat players as being on its own network.
+With `INKWELL_BOT_DIR`, `INKWELL_BOT_PORT_MAP`, `PUBLIC_IP` and `PN_SPLATOON_POSTGRES_URI` set by
+hand it then runs on any machine that can reach the database. `python daemon.py --check` prints
+the configuration.
+
+The command line bot can use the stage file as well: `bot.py --stages bots-stages.bin` instead
+of `--wua` and `--update`; `--public-address ip[:port]` sets what it tells the others.
+
+## Tested (2026-12-08)
+
+- `python test_server.py`: 23 tests. The planner's rules above, one by one; the stage file
+  round trip; the walk grid shared by two bots; the configuration switch and port map. With
+  `INKWELL_TEST_STAGES` the real file: all 16 stages, both teams' respawn points. With
+  `INKWELL_TEST_DB` (Postgres 16 in Docker) the real query against the server's table
+  definitions, and that the connection is read only.
+- The image builds (`docker buildx`, linux/amd64) and holds the bot code and packages, no stage
+  data and no accounts. `test_server.py` passes inside it.
+- The image run locally (`INKWELL_PUBLIC_IP=127.0.0.1`, no RunPod): every program comes up as
+  before; `bots` idles with "switched off"; `admin.sh bots on|off|status` work; the stage file is
+  picked up when copied in; with invite-only sign-up on, the service made its four accounts with
+  invite codes of its own. A NEX-only stand-in for a player (`nexjoin.py`, run inside the
+  container) created a Regular Battle session: after the delay the service sent three bots, 4 s
+  apart, on ports 7000, 7001 and 7002; each signed in through nginx, logged in to NEX at
+  127.0.0.1, joined by id, replaced its URL, and the stand-in received `InitiateProbe` with
+  `address=127.0.0.1;port=7000` and so on (the advertised address, not the NEX socket's). The
+  stand-in has no Pia, so each bot gave up after 20 s ("no answer to NAT probes"), left the
+  session, was replaced once, and after three failures the session was left alone.
+- Live, on the LAN, command line (run s1): game copy 1 hosted on the live server (session 42,
+  Fld_SeaPlant00) and `bot.py --stages bots-stages.bin --bots 2 --matches 1` joined, with no
+  game files given to the bots. Stage loaded from the file, both bots walked, painted and
+  fought the whole match (bot 0 splatted others 7 times and died once, bot 1 died 4 times),
+  results exchanged, `0 unacknowledged`, both left with all four answers `True`. This is the
+  refactored `play()` and the shared stage store; the service's own options (`remote_only`,
+  `probe_wait`, `follow_host`) were off.
+
+## Not tested
+
+- **Anything from the pod itself.** The pod does not publish 7000-7006 yet. Unknown until it
+  does: whether RunPod reports the mapping for them the same way; what source port a bot's
+  packets leave the pod with when the bot sends first (see "Who sends first"); a player behind a
+  home router connecting to a bot at a public address; timing over the internet.
+- **The service driving bots against a real game.** The service's own code path was run against a
+  stand-in without Pia, and the bots' Pia code against a real game from the command line; the two
+  together were not run.
+- **Bots of two sessions on one port.** Needs two hosts (NOTES-multi.md).
+- **A later real player joining a session with bots from outside**: that player's game
+  connects to each bot; on a LAN this worked (run m14).
+- **More than two bots joining one session at the same time** in one process, more than four
+  stations, a second match in the same session, a host leaving in the middle of a battle.
+- **What the session row looks like for other modes** (Ranked, Private Battle, Splatfest). The
+  filter is what Regular Battle rows have had so far; if another mode has the same values, it
+  would get bots too.
+- A window to know about: when the host leaves, the server may make a bot the session's host for
+  the moment before that bot leaves; a player matchmaking in that instant could be sent there.

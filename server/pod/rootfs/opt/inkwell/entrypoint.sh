@@ -3,6 +3,7 @@
 #
 #   /data/secrets.env   generated once (keys, passwords); keep /data persistent
 #   /data/backup/       database backups (backup.sh), restored at boot
+#   /data/bots/         the bot service: enabled (switch), accounts.json, stages.bin
 #   /var/lib/inkwell/   live databases on the container disk. Network volumes
 #                       (RunPod) lack the POSIX permissions/locking databases need.
 #
@@ -15,7 +16,7 @@ log() { echo "[inkwell] $*"; }
 
 DATA=/data
 LIVE=/var/lib/inkwell
-mkdir -p $DATA/backup $LIVE/{mongo,postgres,redis,minio,mitmproxy,mail,log}
+mkdir -p $DATA/backup $DATA/bots $LIVE/{mongo,postgres,redis,minio,mitmproxy,mail,log}
 
 # --- secrets (first boot) -------------------------------------------------------
 if [[ ! -s $DATA/secrets.env ]]; then
@@ -57,6 +58,16 @@ if [[ -n "${RUNPOD_POD_ID:-}" && -n "${RUNPOD_API_KEY:-}" ]]; then
   done
 fi
 for p in "${!PUB[@]}"; do log "udp $p -> $PUBLIC_IP:${PUB[$p]}"; done
+
+# Bots (bots/bot/daemon.py) play on UDP 7000-7006 and tell players the public port of each:
+# "private public" lines. On RunPod only the ports the pod publishes; elsewhere 1:1.
+if [[ -n "${RUNPOD_POD_ID:-}" && -n "${RUNPOD_API_KEY:-}" ]]; then
+  awk '$1 >= 7000 && $1 <= 7006' <<<"${mapping:-}" > /run/inkwell-bot-ports
+else
+  for p in $(seq 7000 7006); do echo "$p $p"; done > /run/inkwell-bot-ports
+fi
+bot_ports=$(tr '\n' ' ' < /run/inkwell-bot-ports)
+log "bot udp ports (private public): ${bot_ports:-none published}"
 log "game proxy -> $PUBLIC_IP:$PROXY_PUBLIC_PORT"
 
 # --- service environment --------------------------------------------------------

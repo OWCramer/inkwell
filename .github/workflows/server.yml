@@ -6,7 +6,7 @@ name: Server image
 on:
   push:
     branches: [main]
-    paths: ["server/**", ".github/workflows/server.yml"]
+    paths: ["server/**", "tools/bot/**", "tools/pia/**", ".github/workflows/server.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -55,6 +55,9 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: server
+          # the bot service's code (tools/bot, tools/pia) is outside the build context
+          build-contexts: |
+            tools=tools
           file: server/pod/Dockerfile
           platforms: linux/amd64
           push: true

@@ -17,4 +17,7 @@ launcher/src-tauri/gen/
 server/dev-online-files/
 tools/pia/captures/
 tools/bot/.bot-accounts.json
+# bot stage data is made from the game (tools/bot/extract_stages.py)
+bots-stages.bin
+stages.bin
 __pycache__/

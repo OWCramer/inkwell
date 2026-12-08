@@ -1,0 +1,5 @@
+# What the bots need at run time (bot.py, daemon.py). The server image installs exactly this.
+nintendoclients==5.2.0
+pg8000==1.31.8
+# Only for reading the game itself (bot.py --wua, extract_stages.py), never on the server:
+#   zstandard

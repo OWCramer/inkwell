@@ -50,5 +50,5 @@ SPLATOON_PORT="$(cat /run/splatoon-public-port)" MIIVERSE_AES_KEY="$zero" \
 WIIU_CHAT_PORT=1 SMM_PORT=1 MINECRAFT_PORT=1 PIKMIN3_PORT=1 \
   node -e "$(cat /opt/inkwell/scripts/update-account-servers-database.js)"
 
-supervisorctl -c /etc/inkwell/supervisord.conf start account boss friends splatoon proxy backup
+supervisorctl -c /etc/inkwell/supervisord.conf start account boss friends splatoon proxy backup bots
 log "ready"

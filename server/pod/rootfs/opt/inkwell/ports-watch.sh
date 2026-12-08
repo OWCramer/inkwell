@@ -2,12 +2,18 @@
 # RunPod's API can still report the previous run's UDP port mapping right after a
 # restart, so the boot-time lookup may advertise dead ports. Re-check every minute;
 # on a change, re-register the game servers and restart friends/splatoon with the
-# new public ports. Run by supervisord on RunPod only.
+# new public ports. The bots' ports (7000-7006) go to /run/inkwell-bot-ports, which the
+# bot service re-reads when it changes. Run by supervisord on RunPod only.
 set -uo pipefail
 log() { echo "[ports] $*"; }
 CTL="supervisorctl -c /etc/inkwell/supervisord.conf"
 while sleep 60; do
   m=$(node /opt/inkwell/runpod-ports.mjs 2>/dev/null) || continue
+  b=$(awk '$1 >= 7000 && $1 <= 7006' <<<"$m")
+  if [[ "$b" != "$(cat /run/inkwell-bot-ports 2>/dev/null)" ]]; then
+    log "bot UDP mapping changed: $(tr '\n' ' ' <<<"$b")"
+    printf '%s\n' "$b" > /run/inkwell-bot-ports.tmp && mv -f /run/inkwell-bot-ports.tmp /run/inkwell-bot-ports
+  fi
   pub() { awk -v k="$1" '$1==k {print $2}' <<<"$m"; }
   f=$(pub 6000) fs=$(pub 6001) s=$(pub 6006) ss=$(pub 6007)
   [[ -n "$f" && -n "$fs" && -n "$s" && -n "$ss" ]] || continue

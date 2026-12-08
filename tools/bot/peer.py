@@ -39,6 +39,9 @@ PLAYER_INFO = bytes.fromhex(
 
 
 def u16(b, o): return struct.unpack_from('>H', b, o)[0]
+def is_private(ip):
+    """A LAN, link-local or loopback IPv4 address."""
+    return ip.startswith(('192.168.', '10.', '127.', '169.254.')) or (ip.startswith('172.') and 16 <= int(ip.split('.')[1]) <= 31)
 def u32(b, o): return struct.unpack_from('>I', b, o)[0]
 
 
@@ -266,6 +269,9 @@ class Peer:
         self.join_clock = 0
         self.stage_id = None
         self.leaving = False
+        # for a bot that is not on the players' network (the server's bots):
+        self.host_probe_wait = 0.0             # let the host's NAT probe arrive first, for this long
+        self.remote_only = False               # private addresses only of stations behind our own public address
 
     # compatibility with the two-station code
     @property
@@ -330,6 +336,7 @@ class Peer:
 
     def probe(self, rvcid, pid, addr):
         """NEX InitiateProbe: a station that is joining wants us to send it NAT probes."""
+        if self.remote_only and is_private(addr[0]) and addr[0] != self.private['addr']: return
         l = self.find_link(rvcid)
         if l is None:
             l = self.add_link(rvcid, pid, [addr], False)
@@ -591,6 +598,7 @@ class Peer:
             if s['index'] == self.host_index and l is None: l = self.hostlink; l.rvcid = pub['rvcid']
             if l is None:
                 addrs = [(prv['addr'], prv['port']), (pub['addr'], pub['port'])]
+                if self.remote_only and pub['addr'] != self.public['addr']: addrs = addrs[1:]
                 # stations that were here before us wait for our connect request; later ones send theirs
                 l = self.add_link(pub['rvcid'], pub['pid'], addrs, first)
                 if first: fresh.append(l)
@@ -1163,7 +1171,9 @@ class Peer:
                 # A real joiner probes a station about 0.25 s after that station's own probe arrived
                 # (NEX InitiateProbe makes it send one); the host is probed straight away.
                 since = now - (l.probed if l.probed is not None else l.created + 1.25)
-                if l.is_host or since > 0.25: self.send_probes(l)
+                if l.is_host: go = l.probed is not None or now - l.created >= self.host_probe_wait
+                else: go = since > 0.25
+                if go: self.send_probes(l)
         for aid, e in list(l.pending.items()):
             if now - e[1] > 0.5:
                 e[1] = now; self.send_addr(e[2], e[3], e[0], l)

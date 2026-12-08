@@ -5,11 +5,13 @@ leaves cleanly on Ctrl-C / SIGTERM or after --matches battles.
 
     python bot.py --manifest https://<pod>-8790.proxy.runpod.net/manifest.json \
         --wua Splatoon.wua --update "<launcher titles dir>/0005000e10176900"
+    python bot.py --manifest ... --stages bots-stages.bin      # stage data from extract_stages.py
 
-Needs nintendoclients (NEX) and zstandard (reading the .wua). nexjoin.py does the NEX part,
-peer.py the Pia part, stage.py/nav.py/brain.py the map and the movement. See NOTES-live.md.
+Needs nintendoclients (NEX) and, for --wua, zstandard. nexjoin.py does the NEX part, peer.py
+the Pia part, stage.py/stagefile.py/nav.py/brain.py the map and the movement. See NOTES-live.md.
+daemon.py (the server's bot service, NOTES-server.md) runs many bots through play() below.
 """
-import argparse, asyncio, logging, math, os, random, signal, socket, struct, sys, time
+import argparse, asyncio, logging, math, os, random, signal, socket, struct, sys, time, types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -19,7 +21,7 @@ import nexjoin
 from nexjoin import log
 from nintendo.nex import authentication, backend, common, matchmaking, nattraversal, secure, settings
 import pia, peer as peerlib, state as statelib, events as eventlib
-import damage, ink
+import damage, ink, nav
 
 # Lobby message stage byte -> stage file. Only values seen live are listed; anything else is
 # found by matching the host's spawn position against every stage's respawn points.
@@ -50,14 +52,109 @@ class PaintableGround:
         return f if f and f[1] & PAINTABLE else None
 
 
-class BotApp(peerlib.App):
-    def __init__(self, args, rng, log=log):
-        self.args, self.rng, self.log = args, rng, log
-        self.game = None
+class SafeGrid(nav.NavGrid):
+    """One bot's view of a stage's walk grid (the grid itself is shared by every bot on the stage).
+    Walk only on paintable floor (collision flag 0x40: every floor real players painted or stood on
+    in the live matches had it; roofs and scenery around the stage do not), plus anything close to
+    the spawn point so the bot can step off the spawn pad."""
+    def __init__(self, base, ground, paint, spawn=None):
+        self.cell, self.step, self.drop = base.cell, base.step, base.drop
+        self.nodes, self.by_col = base.nodes, base.by_col
+        self.ground, self.paint, self.spawn = ground, paint, spawn
+
+    def ok(self, n):
+        v = self.paint.get(n)
+        if v is None:
+            x, y, z = self.nodes[n]
+            v = self.paint[n] = any(abs(h - y) < 0.01 and f & PAINTABLE for h, f in self.ground.heights(x, z))
+        if not v and self.spawn is not None:
+            x, y, z = self.nodes[n]
+            v = math.hypot(x - self.spawn[0], z - self.spawn[2]) < 45 and abs(y - self.spawn[1]) < 12
+        return v
+
+    def neighbours(self, n):
+        for m, w in super().neighbours(n):
+            if self.ok(m): yield m, w
+
+
+class StageStore:
+    """Stage data for every bot in this process: respawn points of all stages at once, collision
+    and walk grid of a stage when a bot first needs it (a second or two, in a thread)."""
+    def __init__(self, log=log):
+        self.log = log
         self.respawns = {}            # stage name -> [respawn dicts]
-        self.stages = {}              # stage name -> (Stage, NavGrid)
-        self.loading = set()
+        self.stages = {}              # stage name -> (stage, NavGrid, {node: paintable})
+        self.loading = {}             # stage name -> future
+        self.failed = {}              # stage name -> error
+
+    def read(self, name): raise NotImplementedError
+
+    def has(self, name): return name in self.respawns and name not in self.failed
+
+    def get(self, name): return self.stages.get(name)
+
+    def load(self, name):
+        t = time.time()
+        st = self.read(name)
+        xs = [v[0] for tri in st.triangles for v in tri[:3]]; zs = [v[2] for tri in st.triangles for v in tri[:3]]
+        grid = nav.NavGrid(st.ground, ((min(xs), min(zs)), (max(xs), max(zs))))
+        self.stages[name] = (st, grid, {})
+        self.log('stage %s: %d triangles, %d walk cells, loaded in %.1f s' % (name, len(st.triangles), len(grid.nodes), time.time() - t))
+
+    def want(self, name):
+        if name in self.stages or name in self.loading or name not in self.respawns: return
+        fut = self.loading[name] = asyncio.get_event_loop().run_in_executor(None, self.load, name)
+        def done(f):
+            self.loading.pop(name, None)
+            if f.exception():
+                self.failed[name] = f.exception()
+                self.log('stage %s failed to load: %r' % (name, f.exception()))
+        fut.add_done_callback(done)
+
+
+class GameStageStore(StageStore):
+    """Stage data straight from the game files (.wua and update directory)."""
+    def __init__(self, wua, update, log=log):
+        super().__init__(log)
+        import stage as stagelib
+        from formats import sarc, byml
+        t = time.time()
+        self.stagelib = stagelib
+        self.game = stagelib.GameFiles(wua, update)
+        static = sarc.sarc(stagelib._unyaz(self.game.read('content/Pack/Static.pack')))
+        for name in static.keys():
+            if name.startswith('Map/Fld_') and name.endswith('_Vss.szs'):
+                st = name[4:-8]
+                lay = byml.byml(sarc.sarc(stagelib._unyaz(static[name]))['%s_Vss.byaml' % st])
+                self.respawns[st] = [
+                    {'team': o.get('Team'), 'pos': tuple(o['Translate'][k] for k in 'XYZ'), 'rot_y': o['Rotate']['Y']}
+                    for o in lay['Objs'] if o.get('UnitConfigName') == 'RespawnPos']
+        self.log('stage data: respawn points of %d stages read in %.1f s' % (len(self.respawns), time.time() - t))
+
+    def read(self, name): return self.stagelib.Stage(self.game, name)
+
+
+class FileStageStore(StageStore):
+    """Stage data from the file extract_stages.py writes (no game files needed)."""
+    def __init__(self, path, log=log):
+        super().__init__(log)
+        import stagefile
+        self.file = stagefile.StageFile(path)
+        self.respawns = self.file.respawns
+        self.log('stage data: %d stages in %s' % (len(self.respawns), path))
+
+    def read(self, name): return self.file.stage(name)
+
+
+class BotApp(peerlib.App):
+    def __init__(self, args, rng, log=log, store=None):
+        """args: matches, hunt, immortal, no_shoot and leave_unknown_stage (see options()).
+        store: a StageStore shared with the other bots, or None (the bot joins and stands still)."""
+        self.args, self.rng, self.log = args, rng, log
+        self.store = store
+        self.respawns = store.respawns if store else {}
         self.matches = 0
+        self.missing_stage = None     # a stage the host picked that there is no data for
         self.done = asyncio.Event()
         self.ask_probes = self.nat_flush = None
         self.reset()
@@ -92,61 +189,15 @@ class BotApp(peerlib.App):
 
     # ---------------------------------------------------------------- stage data
 
-    def load_game(self):
-        import stage as stagelib
-        from formats import sarc, byml
-        t = time.time()
-        self.stagelib = stagelib
-        self.game = stagelib.GameFiles(self.args.wua, self.args.update)
-        static = sarc.sarc(stagelib._unyaz(self.game.read('content/Pack/Static.pack')))
-        for name in static.keys():
-            if name.startswith('Map/Fld_') and name.endswith('_Vss.szs'):
-                st = name[4:-8]
-                lay = byml.byml(sarc.sarc(stagelib._unyaz(static[name]))['%s_Vss.byaml' % st])
-                self.respawns[st] = [
-                    {'team': o.get('Team'), 'pos': tuple(o['Translate'][k] for k in 'XYZ'), 'rot_y': o['Rotate']['Y']}
-                    for o in lay['Objs'] if o.get('UnitConfigName') == 'RespawnPos']
-        self.log('stage data: respawn points of %d stages read in %.1f s' % (len(self.respawns), time.time() - t))
-
-    def load_stage(self, name):
-        """Collision and walk grid of one stage (a few seconds; run in a thread)."""
-        SafeGrid = self.make_safe_grid()
-        t = time.time()
-        st = self.stagelib.Stage(self.game, name)
-        xs = [v[0] for tri in st.triangles for v in tri[:3]]; zs = [v[2] for tri in st.triangles for v in tri[:3]]
-        grid = SafeGrid(st.ground, ((min(xs), min(zs)), (max(xs), max(zs))))
-        grid.ground = st.ground
-        self.stages[name] = (st, grid)
-        self.log('stage %s: %d triangles, %d walk cells, loaded in %.1f s' % (name, len(st.triangles), len(grid.nodes), time.time() - t))
-
-    def make_safe_grid(self):
-        import nav
-        class SafeGrid(nav.NavGrid):
-            """Walk only on paintable floor (collision flag 0x40: every floor real players painted or
-            stood on in the live matches had it; roofs and scenery around the stage do not), plus
-            anything close to the spawn point so the bot can step off the spawn pad."""
-            ground = None; spawn = None; _ok = None
-            def ok(self, n):
-                if self._ok is None: self._ok = {}
-                v = self._ok.get(n)
-                if v is None:
-                    x, y, z = self.nodes[n]
-                    v = any(abs(h - y) < 0.01 and f & PAINTABLE for h, f in self.ground.heights(x, z))
-                    if not v and self.spawn is not None:
-                        v = math.hypot(x - self.spawn[0], z - self.spawn[2]) < 45 and abs(y - self.spawn[1]) < 12
-                    self._ok[n] = v
-                return v
-            def neighbours(self, n):
-                for m, w in super().neighbours(n):
-                    if self.ok(m): yield m, w
-        return SafeGrid
-
     def want_stage(self, name):
-        if self.game is None or name in self.stages or name in self.loading: return
-        self.loading.add(name)
-        loop = asyncio.get_event_loop()
-        fut = loop.run_in_executor(None, self.load_stage, name)
-        fut.add_done_callback(lambda f: (self.loading.discard(name), f.exception() and self.log('stage %s failed to load: %r' % (name, f.exception()))))
+        if self.store is None: return
+        if not self.store.has(name):
+            if self.missing_stage != name:
+                self.missing_stage = name
+                self.log('no stage data for %s: the bot cannot play there%s' % (name, '; leaving' if self.args.leave_unknown_stage else ''))
+                if self.args.leave_unknown_stage: self.done.set()
+            return
+        self.store.want(name)
 
     def match_stage(self, pos):
         """(stage, respawn) whose respawn point is nearest to a player's spawn position."""
@@ -264,11 +315,15 @@ class BotApp(peerlib.App):
             self.log('host result event: %s' % value.hex())
         elif cid == 1 and el == 3:
             self.log('match info event: %s' % value.hex())
-            name = STAGE_IDS.get(struct.unpack_from('>H', value, 4)[0]) if len(value) >= 6 else None
+            sid = struct.unpack_from('>H', value, 4)[0] if len(value) >= 6 else None
+            name = STAGE_IDS.get(sid)
             if name:
-                self.log('match info: stage id %d = %s' % (struct.unpack_from('>H', value, 4)[0], name))
+                self.log('match info: stage id %d = %s' % (sid, name))
                 self.info_stage = name
                 self.want_stage(name)
+            elif sid is not None:
+                self.log('match info: stage id %d is not a stage this code knows' % sid)
+                self.want_stage('stage id %d' % sid)
             if len(value) >= 14: self.info_teams = struct.unpack_from('>H', value, 12)[0]
         elif cid == 0xc8:
             self.log('battle start event (clone 0xc8 element %d): %s' % (el, value.hex()))
@@ -297,11 +352,12 @@ class BotApp(peerlib.App):
 
     def make_walker(self, p):
         import brain
-        st, grid = self.stages[self.stage_name]
+        st, base, paint = self.store.get(self.stage_name)
+        self.stage = st
         pos, facing, team = self.spawn
         f = st.ground.floor_below(pos[0], pos[1] + 5, pos[2])
         start = (pos[0], f[0] if f else pos[1], pos[2])
-        grid.spawn = start; grid._ok = None
+        grid = SafeGrid(base, st.ground, paint, start)
         w = brain.Walker(grid, {}, start, self.rng)
         w.nav_ground = st.ground
         w.facing = facing
@@ -464,7 +520,7 @@ class BotApp(peerlib.App):
             return
         self.next_state = p.frame + 4
         if self.walker is None:
-            if self.stage_name in self.stages: self.make_walker(p)
+            if self.store and self.store.get(self.stage_name): self.make_walker(p)
             else:
                 pos, facing, team = self.spawn
                 p.send_unreliable(cid, 0, self.standing_state(pos, facing, self.flags())); self.states_sent += 1
@@ -525,7 +581,7 @@ class BotApp(peerlib.App):
     def place_at_spawn(self):
         pos, facing, team = self.spawn
         w = self.walker
-        st = self.stages[self.stage_name][0]
+        st = self.stage
         f = st.ground.floor_below(pos[0], pos[1] + 5, pos[2])
         w.pos = [pos[0], f[0] if f else pos[1], pos[2]]; w.path = []; w.facing = facing; w.vel = [0.0, 0.0, 0.0]
         self.tank.refill(); self.later = []
@@ -586,6 +642,37 @@ def station_url(addr, port, pid, rvcid, type):
                              probeinit=1, sid=15, stream=0, type=type)
 
 
+def options(**kw):
+    """Everything play() and BotApp read, with the defaults. bot.py's command line fills it from
+    its arguments, daemon.py from its configuration.
+
+    sign_in       blocking callable -> (account, token) as nexjoin.nex_token gives it
+    nex_auth      (host, port) of the NEX authentication server, instead of the token's public one
+    nex_secure    (host, port) of the NEX secure server, instead of the one the login answer names
+    gid           session to join; 0 = matchmake
+    public        (ip, port) the bot's Pia socket is reached at from outside; default: the address
+                  NEX saw with the Pia port (right without NAT or with a port-preserving one)
+    lan_address   the bot's own address (private station); default: the one facing the NEX server
+    remote_only   the bot is not on the players' network: never try a station's private address
+                  unless that station is behind the bot's own public address (another bot)
+    probe_wait    seconds to wait for the host's NAT probe before probing it first
+    follow_host   leave when NEX says the host or owner changed or the session is gone
+    quiet         do not log every NEX notification
+    """
+    o = types.SimpleNamespace(
+        sign_in=None, nex_auth=None, nex_secure=None, gid=0, attribs=None, name='Bot',
+        public=None, lan_address=None, host_address=None, remote_only=False, probe_wait=0.0,
+        follow_host=False, trace=None, seconds=0, matches=0, no_shoot=False, immortal=False,
+        hunt=False, leave_unknown_stage=False, on_state=None, quiet=False)
+    for k, v in kw.items():
+        if not hasattr(o, k): raise TypeError('unknown bot option %r' % k)
+        setattr(o, k, v)
+    return o
+
+
+is_private = peerlib.is_private
+
+
 async def run(args):
     """One or more bots (--bots N) in this process. --ports says how many UDP sockets they share:
     by default each bot has its own, because the game refuses a second station at an address:port
@@ -600,7 +687,11 @@ async def run(args):
     stop = asyncio.Event()
     loop = asyncio.get_event_loop()
     for sig in (signal.SIGINT, signal.SIGTERM): loop.add_signal_handler(sig, stop.set)
-    tasks = [asyncio.ensure_future(run_bot(args, k, n, hubs[k % len(hubs)], socks[k % len(socks)].getsockname()[1], stop))
+    store = None
+    if args.stages: store = FileStageStore(args.stages)
+    elif args.wua: store = GameStageStore(args.wua, args.update)
+    else: log('no --wua or --stages: the bots will join and stand still')
+    tasks = [asyncio.ensure_future(run_bot(args, k, n, hubs[k % len(hubs)], socks[k % len(socks)].getsockname()[1], stop, store))
              for k in range(n)]
     codes = await asyncio.gather(*tasks, return_exceptions=True)
     for sock in socks: sock.close()
@@ -611,26 +702,40 @@ async def run(args):
     return (bad[0] if isinstance(bad[0], int) else 1) if bad else 0
 
 
-async def run_bot(args, k, n, hub, pia_port, stop):
+async def run_bot(args, k, n, hub, pia_port, stop, store):
+    """The command line's bot number k of n."""
     tag = '[bot %d] ' % k if n > 1 else ''
     glog = globals()['log']
     def log(msg): glog(tag + msg)
     if k: await asyncio.sleep(k * args.stagger)
-    rng = random.Random(None if args.seed is None else args.seed + k)
-    app = BotApp(args, rng, log)
-    app.status_path = args.status and args.status + ('.%d' % k if k else '')
-    if args.wua:
-        app.load_game()
-    else:
-        log('no --wua: the bot will join and stand still')
-    def sign_in():                  # blocking HTTP: keep it off the loop the other bots tick on
+    def sign_in():
         manifest = nexjoin.fetch_manifest(args.manifest)
         net = manifest['network']
         http = nexjoin.Http(net.get('proxyServer'))
         acct = nexjoin.get_bot_account(http, net['accountApi'].rstrip('/'), args.bot + k, args.invite_code)
         return acct, nexjoin.nex_token(http, net['urls']['act'].rstrip('/'), acct)
-    acct, tok = await asyncio.get_event_loop().run_in_executor(None, sign_in)
-    log('bot %s pid %d; NEX auth server %s:%d' % (acct['username'], tok['pid'], tok['host'], tok['port']))
+    public = None
+    if args.public_address:
+        h, _, pt = args.public_address.partition(':')
+        public = (h, int(pt) + k if pt else pia_port)
+    o = options(sign_in=sign_in, gid=args.gid, attribs=args.attribs, name=args.name + (str(k + 1) if k else ''),
+                public=public, lan_address=args.lan_address, host_address=args.host_address,
+                trace=args.trace and args.trace + ('.%d' % k if k else ''), seconds=args.seconds, matches=args.matches,
+                no_shoot=args.no_shoot, immortal=args.immortal, hunt=args.hunt)
+    app = BotApp(o, random.Random(None if args.seed is None else args.seed + k), log, store)
+    app.status_path = args.status and args.status + ('.%d' % k if k else '')
+    return await play(o, app, hub, pia_port, stop, log)
+
+
+async def play(o, app, hub, pia_port, stop, log=log):
+    """One bot from sign-in to leaving: NEX login, join session o.gid (or matchmake), connect to the
+    host over Pia on `hub` (a peer.Hub on the UDP socket bound to pia_port), play until `stop` is
+    set, app.done is set, the time is up or the session ends, then leave Pia and the session.
+    Returns 0, or 3 when matchmaking made the bot a host (it leaves at once)."""
+    state = o.on_state or (lambda what: None)
+    acct, tok = await asyncio.get_event_loop().run_in_executor(None, o.sign_in)   # blocking HTTP: off the loop the other bots tick on
+    nex_host, nex_port = o.nex_auth or (tok['host'], tok['port'])
+    log('bot %s pid %d; NEX auth server %s:%d' % (acct['username'], tok['pid'], nex_host, nex_port))
 
     s = settings.default()
     s.configure(nexjoin.ACCESS_KEY, nexjoin.NEX_VERSION)
@@ -640,26 +745,27 @@ async def run_bot(args, k, n, hub, pia_port, stop):
     st = {'gid': None, 'host': 0, 'owner': 0, 'participants': {tok['pid']}, 'changed': asyncio.Event(), 'gone': False}
     natsrv = NatTraversal(log)
 
-    async with backend.connect(s, tok['host'], tok['port']) as be:
-        async with be.login(str(tok['pid']), tok['password'], auth, [nexjoin.Notifications(st), natsrv]) as client:
+    async with backend.connect(s, nex_host, nex_port) as be:
+        if o.nex_secure: nexjoin.secure_server_at(be, *o.nex_secure)
+        async with be.login(str(tok['pid']), tok['password'], auth, [nexjoin.Notifications(st, (lambda m: None) if o.quiet else log), natsrv]) as client:
             sc = secure.SecureConnectionClient(client)
             mm = matchmaking.MatchMakingClient(client)
             mmx = matchmaking.MatchMakingClientExt(client)
             mme = matchmaking.MatchmakeExtensionClient(client)
             nat = nattraversal.NATTraversalClient(client)
-            lan = args.lan_address or nexjoin.local_ip_towards(tok['host'], tok['port'])
+            lan = o.lan_address or nexjoin.local_ip_towards(nex_host, nex_port)
             local = common.StationURL(scheme='prudp', address=lan, port=pia_port, natf=0, natm=0, pmp=0, sid=15, upnp=0)
             reg = await sc.register([local]); reg.result.raise_if_error()
             rvcid, public = reg.connection_id, reg.public_station
             log('registered: connection id (RVCID) %d, public station %s' % (rvcid, public))
             await mme.get_playing_session([tok['pid']])
 
-            if args.gid:
-                key = await mme.join_matchmake_session(args.gid, '')
-                gid = args.gid
+            if o.gid:
+                key = await mme.join_matchmake_session(o.gid, '')
+                gid = o.gid
                 log('joined session %d by id' % gid)
             else:
-                attribs = [int(x) for x in args.attribs.split(',')] if args.attribs else nexjoin.REGULAR_ATTRIBS
+                attribs = [int(x) for x in o.attribs.split(',')] if o.attribs else nexjoin.REGULAR_ATTRIBS
                 session = await mme.auto_matchmake_with_param_postpone(nexjoin.regular_battle_param(attribs))
                 gid, key = session.id, session.session_key
                 if session.host == tok['pid']:
@@ -668,11 +774,13 @@ async def run_bot(args, k, n, hub, pia_port, stop):
                     return 3
                 log('JOINED Regular Battle session %d (host pid %d, %d players)' % (gid, session.host, session.num_participants))
             st['gid'] = gid
-            joined_nex = True
+            state('session')
             try:
                 await nat.report_nat_properties(1, 2, 10)
+                # Where the others reach this bot's Pia socket. NEX only saw the NEX socket.
+                pub_addr, pub_port = o.public or (public['address'], pia_port)
                 new_public = public.copy()
-                new_public['port'] = pia_port; new_public['natm'] = 1; new_public['natf'] = 2
+                new_public['address'] = pub_addr; new_public['port'] = pub_port; new_public['natm'] = 1; new_public['natf'] = 2
                 await sc.replace_url(public, new_public)
                 urls = await mm.get_session_urls(gid)
                 host_addrs = []
@@ -683,28 +791,34 @@ async def run_bot(args, k, n, hub, pia_port, stop):
                     if a not in host_addrs: host_addrs.append(a)
                     host_pid, host_rvcid = int(u['PID']), int(u['RVCID'])
                 # the private (LAN) address first: that is the one a bot on the same network reaches
-                host_addrs.sort(key=lambda a: 0 if a[0].startswith(('192.168.', '10.', '172.', '127.')) else 1)
-                if args.host_address:
-                    h, _, pt = args.host_address.partition(':')
+                host_addrs.sort(key=lambda a: 0 if is_private(a[0]) else 1)
+                if o.remote_only:
+                    far = [a for a in host_addrs if not is_private(a[0])]
+                    if far: host_addrs = far
+                if o.host_address:
+                    h, _, pt = o.host_address.partition(':')
                     host_addrs.insert(0, (h, int(pt or host_addrs[0][1])))
+
+                mine = dict(pid=tok['pid'], rvcid=rvcid, natm=1, natf=2)
+                p = await peerlib.open_peer(
+                    hub=hub, key=key, gid=gid, name=o.name,
+                    public=dict(mine, addr=pub_addr, port=pub_port, type=3),
+                    private=dict(mine, addr=lan, port=pia_port, type=0),
+                    host_addrs=host_addrs, host_rvcid=host_rvcid or None, app=app, log=log,
+                    trace=peerlib.make_trace(o.trace) if o.trace else None)
+                p.host_probe_wait = o.probe_wait
+                p.remote_only = o.remote_only
+                log('session key %s; Pia on UDP %d (public %s:%d); trying host at %s' % (key.hex(), pia_port, pub_addr, pub_port, host_addrs))
+                natsrv.peer = p
+                app.nat_flush = natsrv.flush
+                # the peer is listening before the host is asked to probe, so its first probe is not lost
                 try:
                     await nat.request_probe_initiation_ext(urls, new_public)
                     log('asked the server to have the host probe us')
                 except Exception as e:
                     log('RequestProbeInitiationExt failed: %r' % e)
-
-                mine = dict(pid=tok['pid'], rvcid=rvcid, natm=1, natf=2)
-                p = await peerlib.open_peer(
-                    hub=hub, key=key, gid=gid, name=args.name + (str(k + 1) if k else ''),
-                    public=dict(mine, addr=new_public['address'], port=pia_port, type=3),
-                    private=dict(mine, addr=lan, port=pia_port, type=0),
-                    host_addrs=host_addrs, host_rvcid=host_rvcid or None, app=app, log=log,
-                    trace=peerlib.make_trace(args.trace + ('.%d' % k if k else '')) if args.trace else None)
-                log('session key %s; Pia on UDP %d; trying host at %s' % (key.hex(), pia_port, host_addrs))
-                natsrv.peer = p
-                app.nat_flush = natsrv.flush
                 my_urls = [station_url(lan, pia_port, tok['pid'], rvcid, 0),
-                           station_url(new_public['address'], pia_port, tok['pid'], rvcid, 3)]
+                           station_url(pub_addr, pub_port, tok['pid'], rvcid, 3)]
                 async def ask_probes(links):
                     targets = [station_url(l.addrs[0][0], l.addrs[0][1], l.pid, l.rvcid, 0) for l in links if l.addrs]
                     for mine_url in my_urls:
@@ -715,15 +829,20 @@ async def run_bot(args, k, n, hub, pia_port, stop):
                     log('asked the server to have %d station(s) probe us' % len(links))
                 app.ask_probes = ask_probes
                 ticker = asyncio.ensure_future(p.run())
+                p.joined.add_done_callback(lambda f: f.result() and state('mesh'))
                 waits = [asyncio.ensure_future(stop.wait()), asyncio.ensure_future(app.done.wait()), ticker]
-                if args.seconds: waits.append(asyncio.ensure_future(asyncio.sleep(args.seconds)))
+                if o.seconds: waits.append(asyncio.ensure_future(asyncio.sleep(o.seconds)))
+                if o.follow_host: waits.append(asyncio.ensure_future(st['changed'].wait()))
                 await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+                if o.follow_host and st['changed'].is_set():
+                    log('session %d %s: leaving' % (gid, 'is gone' if st['gone'] else 'has a new host or owner'))
                 if not ticker.done():
                     await p.leave()
                     await ticker
                 for w in waits: w.cancel()
             finally:
-                if joined_nex and not st['gone']:
+                state('leaving')
+                if not st['gone']:
                     try:
                         await asyncio.shield(mmx.end_participation(gid, ''))
                         log('left session %d' % gid)
@@ -745,9 +864,11 @@ def main():
     ap.add_argument('--name', default='Bot', help='player name shown to the others')
     ap.add_argument('--pia-port', type=int, default=0)
     ap.add_argument('--lan-address', help='this machine\'s address on the LAN (default: the one facing the server)')
+    ap.add_argument('--public-address', help='ip[:port] the bot is reached at from outside (default: what the server saw, with the Pia port); with --bots the port counts up')
     ap.add_argument('--host-address', help='ip[:port] to reach the host at, tried first')
     ap.add_argument('--wua', help='the game (.wua): stage collision and respawn points')
     ap.add_argument('--update', help='the game update directory (Pack/Static.pack)')
+    ap.add_argument('--stages', help='stage data file from extract_stages.py, instead of --wua and --update')
     ap.add_argument('--matches', type=int, default=0, help='leave after this many battles (default: stay)')
     ap.add_argument('--seconds', type=float, default=0, help='leave after this long')
     ap.add_argument('--no-shoot', action='store_true')

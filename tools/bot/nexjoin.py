@@ -69,7 +69,11 @@ def log(*a):
 class Http:
     """All pretendo.cc hosts only exist behind the network's proxy; TLS is not verified."""
 
-    def __init__(self, proxy):
+    def __init__(self, proxy, local=None):
+        """local: "ip:port" of the server's own nginx. Every request then goes there over plain
+        HTTP with the URL's host name as Host header (what the game proxy does), for code running
+        on the server itself."""
+        self.local = local
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
@@ -79,7 +83,12 @@ class Http:
         self.opener = urllib.request.build_opener(*handlers)
 
     def request(self, method, url, headers=None, body=None):
-        req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+        headers = dict(headers or {})
+        if self.local:
+            u = urllib.parse.urlsplit(url)
+            headers["Host"] = u.netloc
+            url = urllib.parse.urlunsplit(("http", self.local, u.path, u.query, ""))
+        req = urllib.request.Request(url, data=body, method=method, headers=headers)
         try:
             with self.opener.open(req, timeout=20) as r:
                 return r.status, r.read()
@@ -134,6 +143,20 @@ def save_accounts(store):
     os.replace(tmp, ACCOUNTS_FILE)
 
 
+def register_account(http, api, invite_code=None, mii_name="Bot"):
+    """Sign a new bot account up with a generated name and password."""
+    username = "bot-" + secrets.token_hex(4)          # 6-16 chars of [A-Za-z0-9_.-]
+    acct = {"username": username, "email": username + "@bots.invalid", "password": random_password()}
+    body = {"username": username, "email": acct["email"], "mii_name": mii_name,
+            "password": acct["password"], "password_confirm": acct["password"]}
+    if invite_code:
+        body["invite_code"] = invite_code
+    tokens = api_json(http, "POST", api + "/v1/register", body)
+    profile = api_json(http, "GET", api + "/v1/user", token=tokens["access_token"])
+    acct["pid"] = profile["pid"]
+    return acct
+
+
 def get_bot_account(http, api, index, invite_code=None):
     """Reuse bot number `index` for this account server, or sign one up."""
     store = load_accounts()
@@ -142,18 +165,10 @@ def get_bot_account(http, api, index, invite_code=None):
         return bots[index]
     if index > len(bots):
         raise SystemExit("bot %d does not exist yet; create bot %d first" % (index, len(bots)))
-    username = "bot-" + secrets.token_hex(4)          # 6-16 chars of [A-Za-z0-9_.-]
-    acct = {"username": username, "email": username + "@bots.invalid", "password": random_password()}
-    body = {"username": username, "email": acct["email"], "mii_name": "Bot",
-            "password": acct["password"], "password_confirm": acct["password"]}
-    if invite_code:
-        body["invite_code"] = invite_code
-    tokens = api_json(http, "POST", api + "/v1/register", body)
-    profile = api_json(http, "GET", api + "/v1/user", token=tokens["access_token"])
-    acct["pid"] = profile["pid"]
+    acct = register_account(http, api, invite_code)
     bots.append(acct)
     save_accounts(store)
-    log("created bot account %s (pid %d)" % (username, acct["pid"]))
+    log("created bot account %s (pid %d)" % (acct["username"], acct["pid"]))
     return acct
 
 
@@ -353,14 +368,29 @@ def regular_battle_param(attribs):
     return AutoMatchmakeParam(s, [c])
 
 
+def secure_server_at(be, host, port):
+    """Make this BackEndClient reach the secure server at host:port instead of the address in
+    the login answer (the public one, which a bot on the server itself need not go through)."""
+    original = be._login_old
+
+    async def login_old(username, auth_info):
+        result = await original(username, auth_info)
+        result.secure_station["address"] = host
+        result.secure_station["port"] = port
+        return result
+
+    be._login_old = login_old
+
+
 class Notifications(notification.NotificationServer):
-    def __init__(self, state):
+    def __init__(self, state, log=log):
         super().__init__()
         self.state = state
+        self.log = log
 
     async def process_notification_event(self, client, event):
         name = NOTIFY.get(event.type, "?")
-        log("notification %d (%s): from pid %d, gid %d, param2 %d, param3 %d %r"
+        self.log("notification %d (%s): from pid %d, gid %d, param2 %d, param3 %d %r"
             % (event.type, name, event.pid, event.param1, event.param2, event.param3, event.text))
         st = self.state
         if event.param1 != st.get("gid"):
