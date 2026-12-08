@@ -136,9 +136,9 @@ is how the code is written but has not been run live (it needs two hosts).
 - A real station leaving in the middle of a battle while a bot stays.
 - Bots sharing a port across two sessions (see above).
 - A bot as host.
-- Two bots on the same team started on exactly the same spot in m11 and m14 (the stage file gives
-  a team one position). `bot.py` now moves each teammate 10 units sideways by its rank in the
-  team; that change has not been run. How the game spreads real players was not looked at.
+- Two bots on the same team used to start on exactly the same spot (m11, m14). `bot.py` now moves
+  each team mate 10 units sideways by its rank in the team. Run d7 (NOTES-damage.md): bots at
+  (580, 154, 460) and (580, 154, 470), full match. How the game spreads real players was not looked at.
 
 ## Runs
 

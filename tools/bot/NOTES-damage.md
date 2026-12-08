@@ -5,6 +5,10 @@ files, the 1v1 capture (`tools/pia/captures/2026-12-07-1v1-p1/p2`) and the bot t
 runs 2 to 5. Code: `damage.py` and `ink.py` next to this file (`python damage.py`,
 `python ink.py [capture.log.gz d1]` run their self-tests).
 
+Since then `bot.py` uses both modules and live matches were played against a real copy of the
+game (runs d1 to d7, same day). What those showed is in "Verified live" near the end, and facts
+below that they confirmed or corrected are marked **live**.
+
 Each fact is marked **RPX** (read in the disassembly, address given), **data** (game parameter
 files in `Pack/Static.pack`), **capture** (seen in recorded traffic) or **guess**.
 
@@ -14,8 +18,7 @@ files in `Pack/Static.pack`), **capture** (seen in recorded traffic) or **guess*
   other players, and for each hit it sends a *damage event* (clone element 4) on its own player
   clone. **RPX + capture** (three such events from the host to the bot in run 4).
 - **Who decides a death?** The victim's console. It adds received damage to its own health, dies
-  at 1.0 and sends a *player event* (element 3) of type 0 naming the attacker. **RPX**; an ink
-  death has not been captured yet.
+  at 1.0 and sends a *player event* (element 3) of type 0 naming the attacker. **RPX + live**.
 - **Do bullet events matter for damage?** No. Element 2 only draws the bullet on other consoles.
   A bot must send element 4 itself to hurt anyone. **RPX**
 - **Why the host "hit" the bot in run 4:** during the intro the bot sent `r6 = 7`, the host's own
@@ -46,9 +49,9 @@ Struct written by `0x2676d74` (and five siblings for other damage sources, `0x26
 | offset | type | meaning |
 |---|---|---|
 | 0 | float | damage (0.28 = one close Splattershot Jr. hit; 9.99 = finisher, below) |
-| 4 | s8 | cause, from the attack object (+0x54); 0 for a main weapon bullet |
+| 4 | s8 | the attacker's player index (from the attack object, +0x54). The victim copies it into `arg` of its death event (`0x26573d0` r4 -> `0x2652568` -> health+0x38 -> `0x264f64c`). **live**: the bot first sent 0 here and the real console's death events named player 0; with the bot's index they name the bot |
 | 5 | u8 | bit 0: damage is final (always set on this path); bit 1: an attack property (set for shooter bullets); bits 4-7: the victim's life counter |
-| 6 | s16 | target: 0-7 = player index; larger values address other objects (`0x266f308`..) |
+| 6 | s16 | target: 0-7 = player index (= station index, whatever the teams; **live**); larger values address other objects (`0x266f308`..) |
 | 8 | u16 | attacker's weapon id (`WeaponInfo_Main` Id; 102 = Shot_First) |
 | 10 | u16 | 3 on the captured events; high 7 bits are a weapon class tested at `0x2657738` |
 | 12 | 3 floats | hit direction, length about 0.4 |
@@ -86,7 +89,9 @@ Receiving side, `0x266f3c0` -> `0x26573d0`: **RPX**
 player+0x924 is set to `(n + 1) % 15` each time the player is placed by a respawn
 (`0x262eeb0`), on the owner's console and on every copy (copies do it when the respawn event
 arrives, `0x2656f54`). It starts at 0. **RPX**; the live events carried 0 for a bot that had
-never respawned. So: count each player's respawn events (types 3 and 4), modulo 15.
+never respawned. So: count each player's respawn events (types 3 and 4), modulo 15. **live**: the bot's events with
+life 0 to 5 were each accepted after that many respawns of the real player (run d1), and the real
+console's events at the bot carried life 1 after the bot's first respawn event (runs d4, d5).
 Other callers of the same placement function exist (`0x2652928`, `0x26587fc`, `0x26cd818`), so
 other things than a respawn might also bump it. **Unverified.**
 
@@ -94,16 +99,15 @@ other things than a respawn might also bump it. **Unverified.**
 
 Struct: `float pos[3]; float vec[3]; u32 value; u8 type; s8 arg; 2 pad`. **RPX** (`0x2679c68`,
 fillers `0x2673e2c`..`0x267418c`, receiver switch `0x266aef0` with 26 cases).
-`tools/pia/events.py` decodes these bytes with field names that are one byte off (its
-`timer/cause/what` are the u32, and `end[0]` is the type); it still round-trips.
+`tools/pia/events.py` decodes it with these names (`value`, `type`, `arg`).
 
 | type | sender | fields | receiver does |
 |---|---|---|---|
 | 0 | 0x264f64c (health >= 1.0) | pos, vec = player+0x368, arg = attacker's player index, value = random number | death by attack: splash effect `0x264f4d4`, kill notice, die `0x264f470` |
 | 1 | 0x2644dac | pos | death, variant 0 (`0x2644a54`); seen when falling in water (runs 2-3, y about -2 to -40) |
 | 2 | 0x2647b84 | pos, value | death, variant 1; seen for falls off the stage, value 12 every time |
-| 3 | 0x2632224 | pos, facing, value = (player+0x4e4 << 16) \| player+0x4ec | respawn (`0x2656f54`) |
-| 4 | 0x2632304 | same | respawn at the team spawn point; value 0x00780077 (120, 119) in every capture |
+| 3 | 0x2632224 | pos, facing, value = (player+0x4e4 << 16) \| player+0x4ec | respawn (`0x2656f54`). **live**: this is what a real console sends after a splat, from its spawn point |
+| 4 | 0x2632304 | same | respawn after a fall or water, from the same point; value 0x00780077 (120, 119) in every capture, as in type 3 |
 | 5-0x19 | | | other actions (super jump, specials, items); not looked at |
 
 - The attacker learns of its kill only from the victim's type 0 event. **RPX**
@@ -116,7 +120,10 @@ fillers `0x2673e2c`..`0x267418c`, receiver switch `0x266aef0` with 26 cases).
   (`GearInfo_Clothes` id 1 = `RespawnTime_Save`). **capture + data**
 - `Player_Spec_RespawnTime_Save.params`: `Dying_AroudFrm` 90/60/30 and `Dying_ChaseFrm`
   270/180/90 (none/mid/max). 360 + about 27 would give about 386 frames without the ability.
-  **guess**. Whether a splat by ink takes longer than a fall is unknown.
+  **guess**.
+- **live**: a real player (starting gear) sent its type 3 event 590 or 591 clock units after its
+  type 0 event in 9 of 10 splats (705 once), so a splat takes as long as a fall. After falling in
+  water (type 1) it was back after 411 units (3 of 3, run d4).
 
 ## Health
 
@@ -230,7 +237,7 @@ Typical words: human idle `r27 0x3000 r15 0x100`; firing `0x30c4` / `0x_008`; sq
 ## Module APIs
 
 `damage.py`
-- `encode_damage(damage, target, life, weapon_id=102, ...)`, `decode_damage(payload)`: element 4.
+- `encode_damage(damage, target, life, weapon_id=102, attacker=own index, ...)`, `decode_damage(payload)`: element 4.
 - `encode_player_event(...)`, `decode_player_event(payload)`, `death_event(pos, attacker)`,
   `fall_event(pos)`, `water_event(pos)`, `respawn_event(pos, facing)`: element 3.
   `as_events_dict(payload)` gives the dict `tools/pia/events.py` `encode()` takes.
@@ -251,7 +258,7 @@ Typical words: human idle `r27 0x3000 r15 0x100`; firing `0x30c4` / `0x_008`; sq
 - `ripple_event(pos, vel, team)`: the optional type 6 effect event.
 - Speed constants.
 
-Plugging in (nothing here edits `bot.py`):
+How `bot.py` plugs them in:
 - `on_event`: host clone, element 4 -> `victim.on_damage(value, sender_index, clock, pos)`;
   element 3 -> `attacker.on_player_event(sender_index, value, clock)`.
 - per state: `tank.tick(4, swimming)`, `victim.tick(clock)`, `attacker.step(clock, targets)`
@@ -260,29 +267,81 @@ Plugging in (nothing here edits `bot.py`):
 - per shot: `tank.shoot()` gates it; `attacker.fire(muzzle, velocity, clock)`.
 - send with `p.send_events(0xd1 + p.index, element, [payload])`.
 
-## Bugs this explains in the current bot
+## Bugs fixed in the bot (2026-12-07)
 
-- **Intro `r6`.** `bot.py` copies `r6 = 7` in its intro state. In run 4 the host was team 0 and
-  also used 7, so the bot's copy sat on the host's spawn and took three 0.28 hits at clock
-  5828-5838. In run 5 the host was team 1 (r6 = 6) and nothing happened. On Fld_Pivot00 the bot
-  should send 7 on team 0 and 6 on team 1. Other stages: unknown; use the value the other team's
-  player would send (the host shows its own).
-- **Death event.** `bot.py die()` builds a type 2 event (fall) with value 12. A splat by ink is
-  type 0 with the attacker's index; use `damage.death_event`.
-- **Hit detection.** `check_hit` (three near passes) is not how the game works. Drop it for
-  `Victim.on_damage`; the host tells the bot when it was hit.
-- **Ink.** `brain.py` uses 0.008 per shot and a 0.02 refill per state. Real: 0.005 per shot and
-  the rates above.
-- **r13.** The bot's template sends r13 = 3, then 1. It should start at 0 and count respawns.
+All of these are in `bot.py` / `brain.py` now:
 
-## Changes wanted in tools/pia (not made)
+- **Intro `r6`.** Was 7 always. Now the own team's spawn object: `SPAWN_OBJECT` in `bot.py` has
+  Fld_Pivot00 (team 0 = 7, team 1 = 6); a team mate's intro state is used when one is seen; with
+  neither the bot sends its real spawn position with r6 = 0 (runs d1 and d4 on Fld_SeaPlant00,
+  where the real player on team 1 showed object 5; team 0's object there is still unknown).
+- **Death event.** Type 0 with the attacker's index from the damage event (was type 2).
+- **Hit detection.** `check_hit` is gone; the bot takes the element 4 events aimed at it.
+- **Ink.** 0.005 per shot, refill rates from `ink.Tank`.
+- **r13.** Starts at 0, counts respawns.
+- **Dealing damage.** The bot simulates its own bullets against enemies it has a clear line to
+  (`kcl.Ground.blocked`) and sends element 4 with its own index, the target's index and life.
+- **Respawn.** 296 frames after the death, type 3 after a splat, type 4 otherwise.
+- **Refill.** Below 10% the bot walks to the nearest patch it painted and sits there as a squid
+  (`r27 0x3802`) until 90%.
 
-- `events.py` element 3: decode as `>6fIBbxx` (pos, vec, value, type, arg) instead of
-  `timer/cause/what/end`; `NOTES-events.md` has `what`/`cause` swapped against the bytes.
-- `events.py`: add element 4 (`>fbBhHH3f`, 24 bytes).
-- `NOTES-events.md` "Open questions: Damage" is answered here.
+`tools/pia/events.py` decodes element 3 as `x y z fx fy fz value type arg pad` and element 4 as
+`damage attacker flags target weapon kind dx dy dz` (+ `life`); it still round-trips the 14,466
+records of the 1v1 capture.
 
-## What a live test should check
+## Verified live
+
+Runs d1 to d7, one real copy of the game hosting (station 0), driven by a script that reads the
+bot's `--status` file and steers the player at the bot. Evidence is in
+`tools/pia/captures/2026-12-07-damage/` (not in git): `<run>p1.log.gz` the game's UDP log,
+`<run>bot.log`, `<run>bot.trace.gz`, `<run>.key`, `<run>drive.log`. No screenshots: the screen
+was locked.
+
+| run | stage | setup | outcome |
+|---|---|---|---|
+| d1 | SeaPlant | `--hunt --immortal`, player does not shoot at the bot | bot splats the player 6 times; full match, clean leave |
+| d2, d3 | Pivot | `--no-shoot` | faults in the driving script (d3: the game dropped the player for standing still); nothing new |
+| d4 | SeaPlant | `--no-shoot` | player splats the bot twice; full match, clean leave |
+| d5 | Pivot | one bot, no flags | bot splats the player 4 times, player splats the bot once; full match, clean leave |
+| d6 | Pivot | two bots, no flags, one on each team | 9 splats among the three, see 8; full match, clean leave |
+| d7 | Pivot | two bots, no flags, both on team 1 | the bots splat the player 6 times, nobody splats a bot; full match, clean leave |
+
+1. **The bot hurts a real player.** After each 0.28 event the player's own state field d0 read
+   0.28, 0.55, 0.83 and then it died (d1: `hit station 0: sent damage 0.28 (life 1); it reports
+   damage 0.55`). 3 or 4 events per splat; the 9.99 finisher was never needed.
+2. **The real console's death event names the bot** once byte 4 is the bot's index. d5, the game's
+   own UDP log: `S clone 0xd1 clock 9137 el3 type 0 arg 1 ... pos (152.4, 10.0, 131.9)`; four of
+   those. In d1 (byte 4 = 0) all six said `arg 0`.
+3. **Life counter.** See above; a wrong life was not tried against the real console.
+4. **A real player hurts and splats the bot.** d4: four `el4 damage 0.280 target 1 life 0
+   attacker 0` at clock 13493 to 13541, the bot's `el3 type 0 arg 0` at 13541, its type 3 respawn
+   at 14139; the next four carried `life 1` and splatted it again. The real console sent no 9.99
+   event, so it took the bot's death event. d5: once (death 15652, respawn 16245).
+5. **Respawn delay**: 296 frames is what a real console does after a splat, and the game accepted
+   the bot's.
+6. **Session health**: `HMAC-MD5 check: 12892 ok, 0 bad` in the game's log (d5), the only
+   `leave_req` is the bot's own at the end, results exchanged, `left: clones closed True, exit ack
+   True, leave response True, disconnect response True`.
+7. **Swimming state** was sent in every run (about 40 refills a match). Nothing complained; what
+   it looks like on screen was not seen.
+8. **Three stations** (d6): bot against bot works the same way (`station 1 was splatted by player
+   2 = THE BOT`), and the real player was splatted by the bot on the other team (`arg 2`).
+9. **Team mates' start positions** (d7): the two bots on team 1 started at (580, 154, 460) and
+   (580, 154, 470) and each saw the other 10 apart. In d6 the bot sharing a team with the real
+   player started at (580, 154, 470). Where the real game puts team mates was not compared (a
+   real player's first state is about 36 from the point).
+
+Not checked: anything on screen (splat effect, kill notice, whether the swimming bot looks
+submerged, whether the intro position looks right); a damage event with a wrong life counter;
+the hit volume (the bot's own guess decides its hits, the real console's decides the others);
+d0 > 0 on other screens; r6 after a respawn (the bot sends 0); two real consoles splatting each
+other with a bot watching; any weapon but the Splattershot Jr.
+
+The bot's aim: it waits 0.5 s after an enemy comes into range (125) with a clear line, then
+fires with up to 0.07 rad of error. In d5 it still won four fights of five against the scripted
+player. On Fld_Pivot00 the bot's walk grid ends about 490 units short of the other team's spawn.
+
+## What a live test should check (the original list; 1, 3 and 4 are answered above)
 
 1. Stand a real player still and let the bot shoot it: does the player's screen show damage,
    and does it splat after 4 damage events of 0.28 (or the 9.99 finisher)? Expect a type 0

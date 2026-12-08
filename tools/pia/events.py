@@ -4,7 +4,7 @@ Every event record is a 26-byte Pia event header followed by a game payload:
 
   0     0x30                record kind
   1     length              whole record, header included
-  2-3   element id          1 = paint/hit event, 2 = bullet spawn, 3 = 32-byte event
+  2-3   element id          1 = paint, 2 = bullet spawn, 3 = player event, 4 = damage
   4     0x03                constant in every record seen
   5-6   index               16-bit, +1 per event of this element, starts at 0 (the ack echoes it)
   7-8   batch               index of the first event of this element sent in the same message
@@ -20,8 +20,12 @@ stores round((value - base) * 2**frac) in int+frac bits, after clamping):
 
   element 1, 23 bytes, serializer 0x266f7c0 (wrappers 0x266fcbc, 0x266ff30, 0x26701a0.., 0x26703e0)
   element 2, 19 bytes, serializer 0x267060c (27 wrappers from 0x267097c on, all into the same element)
-  element 3, 32 bytes, not bit-packed: six big-endian floats, a 16-bit value and bytes. This
-             layout is read off the capture (death and respawn), its serializer was not located.
+  element 3, 32 bytes, plain struct (send helper 0x2679c68): float pos[3]; float vec[3];
+             u32 value; u8 type; s8 arg; 2 bytes padding. Death (types 0-2), respawn (3, 4), ...
+  element 4, 24 bytes, plain struct (0x2679a00): float damage; s8 attacker (player index); u8 flags (bits 4-7 =
+             the victim's life counter); s16 target; u16 weapon id; u16 kind; float dir[3].
+
+Elements 3 and 4 are explained in tools/bot/NOTES-damage.md.
 
 See NOTES-events.md for what the fields mean.
 """
@@ -59,6 +63,8 @@ ELEMENT2 = [  # 0x267060c
     ('serial', 9),                    # +0x1a  16-bit value cut to 9 bits; see spread_serial()
 ]
 LAYOUTS = {1: (ELEMENT1, 23), 2: (ELEMENT2, 19)}
+ELEMENT3 = '>6fIBbH'      # pos, vec, value, type, arg, padding (32 bytes)
+ELEMENT4 = '>fbBhHH3f'    # damage, attacker, flags | life << 4, target, weapon, kind, direction (24 bytes)
 
 
 def _unpack(fields, body):
@@ -120,8 +126,11 @@ def decode(rec):
         out.update(_unpack(LAYOUTS[el][0], body))
     elif el == 3 and len(body) == 32:
         (out['x'], out['y'], out['z'], out['fx'], out['fy'], out['fz'],
-         out['timer'], out['cause'], out['what']) = struct.unpack('>6fHBB', body[:28])
-        out['end'] = body[28:32]
+         out['value'], out['type'], out['arg'], out['pad']) = struct.unpack(ELEMENT3, body)
+    elif el == 4 and len(body) == 24:
+        (out['damage'], out['attacker'], out['flags'], out['target'], out['weapon'], out['kind'],
+         out['dx'], out['dy'], out['dz']) = struct.unpack(ELEMENT4, body)
+        out['life'] = out['flags'] >> 4
     else:
         out['payload'] = body
     return out
@@ -135,10 +144,13 @@ def encode(fields):
     elif el in LAYOUTS:
         body = _pack(LAYOUTS[el][0], fields, LAYOUTS[el][1])
     elif el == 3:
-        body = (struct.pack('>6fHBB', fields['x'], fields['y'], fields['z'],
-                            fields.get('fx', 0.0), fields.get('fy', 0.0), fields.get('fz', 0.0),
-                            fields.get('timer', 0), fields.get('cause', 0), fields['what'])
-                + bytes(fields.get('end', bytes(4))))
+        body = struct.pack(ELEMENT3, fields['x'], fields['y'], fields['z'],
+                           fields.get('fx', 0.0), fields.get('fy', 0.0), fields.get('fz', 0.0),
+                           fields.get('value', 0), fields['type'], fields.get('arg', 0), fields.get('pad', 0))
+    elif el == 4:
+        body = struct.pack(ELEMENT4, fields['damage'], fields.get('attacker', 0), fields.get('flags', 3),
+                           fields['target'], fields.get('weapon', 102), fields.get('kind', 3),
+                           fields.get('dx', 0.0), fields.get('dy', 0.0), fields.get('dz', 0.0))
     else:
         raise ValueError('no layout for element %d' % el)
     head = (bytes([0x30, HEADER_LEN + len(body)]) + el.to_bytes(2, 'big')
@@ -209,9 +221,9 @@ if __name__ == '__main__':
         else:
             src = path
         for t, d, h, r in clone_records(src):
-            if r[0] != 0x30 or len(r) < HEADER_LEN or int.from_bytes(r[2:4], 'big') not in (1, 2, 3):
+            if r[0] != 0x30 or len(r) < HEADER_LEN or int.from_bytes(r[2:4], 'big') not in (1, 2, 3, 4):
                 continue
-            if h[-1] not in (0xd1, 0xd2):
+            if not 0xd1 <= h[-1] <= 0xd8:
                 continue
             f = decode(r)
             total += 1

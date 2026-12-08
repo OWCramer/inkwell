@@ -19,6 +19,7 @@ import nexjoin
 from nexjoin import log
 from nintendo.nex import authentication, backend, common, matchmaking, nattraversal, secure, settings
 import pia, peer as peerlib, state as statelib, events as eventlib
+import damage, ink
 
 # Lobby message stage byte -> stage file. Only values seen live are listed; anything else is
 # found by matching the host's spawn position against every stage's respawn points.
@@ -31,12 +32,11 @@ STAGE_IDS = {0: 'Fld_Crank00', 1: 'Fld_Warehouse00', 2: 'Fld_SeaPlant00', 3: 'Fl
 
 # What the game sends on the player clone before the battle starts (not a real position).
 IDLE_STATE = bytes.fromhex('000c009d170002b0003c0078003c001e000f80071e78e00120000680001800024000000040000400000000022000030080000000')
-WALK = dict(r6=0, r7=0, r8=0, r9=0, r27=0x13002, r15=0x1100, r13=1)      # walking, weapon lowered
-FIRE = dict(r6=0, r7=0, r8=0, r9=0, r27=0x30c4, r15=0x2008, r13=3)       # walking and firing
-DEAD = dict(r6=0, r7=0, r8=0, r9=0, r27=0x17002, r15=0x1100, r13=1)      # seen while dead
-RESPAWN_CLOCK = 592           # clone clock units between death and respawn (capture: 591-633)
-HIT_RADIUS = 9.0              # how close a bullet's path must pass to count as a hit
-HITS_TO_DIE = 3
+# r6 of the intro state: the index of the spawn point object the player stands on, per stage and
+# team (NOTES-damage.md). A wrong one puts the bot's copy on the other team's spawn.
+SPAWN_OBJECT = {'Fld_Pivot00': {0: 7, 1: 6}}
+DEAD_GROUND = 5 << ink.R27_GROUND_SHIFT      # r27 bits seen through a death (0x17002 with the squid bit)
+STATE_MAX_AGE = 1.0           # ignore another player's position when its last state is older (s)
 
 
 PAINTABLE = 0x40              # collision flag of floors that take ink
@@ -69,15 +69,21 @@ class BotApp(peerlib.App):
         self.host_hash = None
         self.hash_sent = False
         self.spawn = None             # (x, y, z), (fx, fz), team
-        self.walker = self.shooter = None
+        self.walker = self.shooter = self.tactics = None
+        self.tank = ink.Tank()
+        self.lives = damage.LifeTracker()
+        self.victim = self.attacker = None
+        self.others = {}              # station -> (time, decoded state) of its last real state
+        self.intro_r6 = {}            # team -> r6 a station of that team sent in the intro
+        self.intro_logged = 0
+        self.form = ink.HUMAN
+        self.damage_in = self.damage_out = self.kills = 0
+        self.status_at = 0
         self.next_state = 0
         self.later = []               # [(due clock, element, payload)]
-        self.sent = {1: 0, 2: 0, 3: 0}
-        self.host_events = {1: 0, 2: 0, 3: 0}
-        self.other_events = {1: 0, 2: 0, 3: 0}
-        self.hits = []
-        self.dead_until = None
-        self.deaths = 0
+        self.sent = {1: 0, 2: 0, 3: 0, 4: 0}
+        self.host_events = {1: 0, 2: 0, 3: 0, 4: 0}
+        self.other_events = {1: 0, 2: 0, 3: 0, 4: 0}
         self.finished = False
         self.result_sent = False
         self.host_result = None
@@ -189,7 +195,7 @@ class BotApp(peerlib.App):
         if pts:
             # one respawn point per player: take them in station order within the team
             mates = sorted(s['index'] for s in p.stations if self.team_of(s['index']) == team) or [p.index]
-            mine = pts[mates.index(p.index) % len(pts)] if p.index in mates else pts[0]
+            mine = pts[0]
             a = math.radians(mine['rot_y'])
             # teammates sharing a point stand side by side, 10 units apart, like the game spreads its players
             k = mates.index(p.index) if p.index in mates else 0
@@ -202,9 +208,10 @@ class BotApp(peerlib.App):
 
     def on_battle_closed(self, p):
         self.log('battle over: sent %d states, %d bullets, %d paint events, %d unacknowledged; host sent %d bullets, %d paint; '
-            'other stations %d bullets, %d paint; bot died %d times'
+            'other stations %d bullets, %d paint; damage events in %d (aimed at the bot %d), out %d; bot died %d times, splatted others %d times'
             % (self.states_sent, self.sent[2], self.sent[1], self.unacked(p), self.host_events[2], self.host_events[1],
-               self.other_events[2], self.other_events[1], self.deaths))
+               self.other_events[2], self.other_events[1], self.host_events[4] + self.other_events[4], self.damage_in,
+               self.sent[4], self.victim.deaths if self.victim else 0, self.kills))
 
     def unacked(self, p):
         c = p.send_clones.get(0xd1 + p.index)
@@ -218,9 +225,15 @@ class BotApp(peerlib.App):
     def on_unreliable(self, p, cid, el, clock, value):
         if not 0xd1 <= cid < 0xdb or cid == 0xd1 + p.index or el != 0 or len(value) != 52: return
         s = statelib.decode(b'\x10\x3c' + struct.pack('>HI', 0, clock) + value)
-        if s['r6'] != 0: return                     # the placeholder before the intro
-        pos = (s['px'], s['py'], s['pz'])
         st = cid - 0xd1
+        if s['r6'] != 0:                            # standing on an object: the intro (and after a respawn)
+            t = self.team_of(st)
+            if t is not None and st not in self.first_pos and self.intro_r6.get(t) != s['r6']:
+                self.intro_r6[t] = s['r6']
+                self.log('station %d (team %d) stands on object %d in the intro' % (st, t, s['r6']))
+            return
+        pos = (s['px'], s['py'], s['pz'])
+        self.others[st] = (time.monotonic(), s)
         if st not in self.first_pos:
             self.first_pos[st] = pos
             m = self.match_stage(pos)
@@ -236,13 +249,16 @@ class BotApp(peerlib.App):
     def on_event(self, p, cid, el, index, station, clock, value):
         h = p.host_index
         if 0xd1 <= cid < 0xdb and cid != 0xd1 + p.index:
+            sender = cid - 0xd1
             if cid == 0xd1 + h: self.host_events[el] = self.host_events.get(el, 0) + 1
             else: self.other_events[el] = self.other_events.get(el, 0) + 1
-            enemy = self.spawn is None or self.team_of(cid - 0xd1) != self.spawn[2] or self.team_of(cid - 0xd1) is None
-            if el == 2 and len(value) == 19 and self.walker and enemy and not self.args.immortal:
-                self.check_hit(p, eventlib._unpack(eventlib.ELEMENT2, value), clock)
-            elif el == 3:
-                self.log('station %d event 3 (death/respawn): %s' % (cid - 0xd1, value.hex()))
+            if el == 1 and len(value) == 23 and self.tactics and self.spawn and self.team_of(sender) != self.spawn[2]:
+                e = eventlib._unpack(eventlib.ELEMENT1, value)
+                if e['type'] == 1: self.tactics.note_enemy_paint(e['x'], e['z'], e['radius'])
+            elif el == 3 and len(value) == 32:
+                self.on_player_event(p, sender, value, clock)
+            elif el == 4 and len(value) == 24:
+                self.on_damage(p, sender, value, clock)
         elif cid == 0xc9 + h and el == 0:
             self.host_result = value
             self.log('host result event: %s' % value.hex())
@@ -286,70 +302,132 @@ class BotApp(peerlib.App):
         f = st.ground.floor_below(pos[0], pos[1] + 5, pos[2])
         start = (pos[0], f[0] if f else pos[1], pos[2])
         grid.spawn = start; grid._ok = None
-        w = brain.Walker(grid, dict(WALK), start, self.rng)
+        w = brain.Walker(grid, {}, start, self.rng)
         w.nav_ground = st.ground
         w.facing = facing
         self.walker = w
-        self.shooter = brain.Shooter(w, PaintableGround(st.ground), p.index, team or 0, self.rng)
+        self.shooter = brain.Shooter(w, PaintableGround(st.ground), p.index, team or 0, self.rng, tank=self.tank)
+        self.tactics = brain.Tactics(w, self.shooter, self.tank, st.ground, self.rng, hunt=self.args.hunt)
+        self.was_refilling = False; self.was_form = ink.HUMAN; self.was_target = None
+        self.make_victim(p)
         self.log('bot walking from %s on %s' % (tuple(round(v) for v in start), self.stage_name))
 
     def state_value(self, fields):
         return statelib.encode(fields, 0)[8:]
 
+    def idle_state(self):
+        """The state before the battle starts: standing on the own team's spawn point object. The
+        object index comes from a team mate's intro state, or the table; with neither the bot sends
+        its real spawn position instead (never another team's object: NOTES-damage.md)."""
+        team = self.spawn[2] if self.spawn else None
+        s = statelib.decode(b'\x10\x3c' + bytes(6) + IDLE_STATE)
+        r6 = self.intro_r6.get(team) or SPAWN_OBJECT.get(self.stage_name, {}).get(team)
+        if team is None: r6 = None
+        if r6 != self.intro_logged:
+            self.intro_logged = r6
+            self.log('intro state: team %s on %s, spawn object %s' % (team, self.stage_name, r6))
+        if r6: s['r6'] = r6
+        elif self.spawn:
+            pos, facing, _ = self.spawn
+            return self.standing_state(pos, facing, ink.state_fields(ink.SQUID))
+        else: return None
+        return self.state_value(s)
+
+    def flags(self, firing=False):
+        f = ink.state_fields(self.form, firing, self.shooter.shots if self.shooter else 0, self.tank.level)
+        if self.victim: f.update(self.victim.state_fields())
+        return f
+
     def moving_state(self, firing, flags=None):
         w = self.walker
-        s = dict(flags or (FIRE if firing else WALK))
+        s = dict(flags or self.flags(firing))
         s.update(px=w.pos[0], py=w.pos[1], pz=w.pos[2], a0=w.vel[0], a1=w.vel[1], a2=w.vel[2],
                  v0=0.0, v1=1.0, v2=0.0, w0=w.facing[0], w1=0.0, w2=w.facing[1],
-                 yaw=int(round(math.atan2(w.facing[0], w.facing[1]) / (2 * math.pi) * 2**32)) & 0xffffffff, d1=w.ink)
+                 yaw=int(round(math.atan2(w.facing[0], w.facing[1]) / (2 * math.pi) * 2**32)) & 0xffffffff)
         return self.state_value(s)
 
     def standing_state(self, pos, facing, flags):
         s = dict(flags)
         s.update(px=pos[0], py=pos[1], pz=pos[2], v0=0.0, v1=1.0, v2=0.0, w0=facing[0], w1=0.0, w2=facing[1],
-                 yaw=int(round(math.atan2(facing[0], facing[1]) / (2 * math.pi) * 2**32)) & 0xffffffff, d1=1.0)
+                 yaw=int(round(math.atan2(facing[0], facing[1]) / (2 * math.pi) * 2**32)) & 0xffffffff)
         return self.state_value(s)
 
-    def check_hit(self, p, b, clock):
-        """Did a host bullet pass close to the bot? (Damage rules are not known: three near passes
-        within 3 s count as a splat.)"""
-        if self.dead_until is not None: return
-        w = self.walker
-        ox, oy, oz = b['x'] - w.pos[0], b['y'] - (w.pos[1] + 6), b['z'] - w.pos[2]
-        vx, vy, vz = b['vx'], b['vy'], b['vz']
-        vv = vx * vx + vy * vy + vz * vz
-        if vv < 1: return
-        t = max(0.0, min(8.0, -(ox * vx + oy * vy + oz * vz) / vv))      # frames of flight, at most 8
-        d = math.sqrt((ox + vx * t) ** 2 + (oy + vy * t) ** 2 + (oz + vz * t) ** 2)
-        if d > HIT_RADIUS: return
-        now = time.monotonic()
-        self.hits = [h for h in self.hits if now - h < 3.0] + [now]
-        if len(self.hits) >= HITS_TO_DIE: self.die(p)
-
-    def die(self, p):
-        w = self.walker
-        self.deaths += 1; self.hits = []
-        ck = p.clock()
-        self.dead_until = ck + RESPAWN_CLOCK
-        self.dead_pos = tuple(w.pos); self.dead_facing = w.facing
-        ev = {'element': 3, 'index': 0, 'clock': 0, 'x': w.pos[0], 'y': w.pos[1] + 7.0, 'z': w.pos[2], 'fx': 0.0, 'fy': 0.0, 'fz': 0.0,
-              'timer': 0, 'cause': 0, 'what': 12, 'end': b'\x02\x00\x00\x00'}
-        p.send_events(0xd1 + p.index, 3, [eventlib.encode(ev)[26:]])
-        self.sent[3] += 1
-        self.log('bot splatted at %s (death %d); respawn at clock %d' % (tuple(round(v) for v in w.pos), self.deaths, self.dead_until))
-
-    def respawn(self, p):
+    def make_victim(self, p):
         pos, facing, team = self.spawn
-        self.dead_until = None
+        self.victim = damage.Victim(p.index, pos, facing, self.rng)
+        self.attacker = damage.Attacker(p.index, damage.SHOT_FIRST, self.lives)
+
+    def send_all(self, p, out):
+        for el, payload in out:
+            p.send_events(0xd1 + p.index, el, [payload]); self.sent[el] = self.sent.get(el, 0) + 1
+
+    def on_damage(self, p, sender, value, clock):
+        """Another console says its player hit somebody (element 4). The victim's console decides
+        what that does: if it is aimed at the bot, take it, and announce the death at 1.0."""
+        d = damage.decode_damage(value)
+        if d['target'] != p.index: return
+        self.damage_in += 1
+        v = self.victim
+        if v is None or self.walker is None or self.args.immortal:
+            self.log('damage %.2f from station %d ignored (%s)' % (d['damage'], sender, 'immortal' if self.args.immortal else 'not playing yet'))
+            return
+        before = v.health.damage; was_dead = v.dead
         w = self.walker
-        st = self.stages[self.stage_name][0]
-        f = st.ground.floor_below(pos[0], pos[1] + 5, pos[2])
-        w.pos = [pos[0], f[0] if f else pos[1], pos[2]]; w.path = []; w.facing = facing; w.ink = 1.0; w.vel = [0.0, 0.0, 0.0]
-        ev = {'element': 3, 'index': 0, 'clock': 0, 'x': pos[0], 'y': pos[1], 'z': pos[2], 'fx': facing[0], 'fy': 0.0, 'fz': facing[1],
-              'timer': 120, 'cause': 0, 'what': 119, 'end': b'\x04\x00\x00\x00'}
-        p.send_events(0xd1 + p.index, 3, [eventlib.encode(ev)[26:]])
-        self.sent[3] += 1
-        self.log('bot respawned')
+        out = v.on_damage(value, sender, p.clock(), (w.pos[0], w.pos[1], w.pos[2]))
+        why = ('already dead' if was_dead else 'life %d, the bot is on %d' % (d['life'], v.life) if d['life'] != v.life
+               else 'just respawned' if v.health.damage == before else '')
+        self.log('damage %.2f from station %d (attacker %d, life %d, weapon %d)%s: bot damage %.2f -> %.2f'
+            % (d['damage'], sender, d['attacker'], d['life'], d['weapon'], ' ignored: ' + why if why else '', before, v.health.damage))
+        if out:
+            self.send_all(p, out)
+            self.dead_pos = tuple(w.pos); self.dead_facing = w.facing
+            self.log('bot splatted by station %d at %s (death %d): sent type 0 event %s; respawn at clock %d'
+                % (sender, tuple(round(c) for c in w.pos), v.deaths, out[0][1].hex(), v.respawn_at))
+
+    def on_player_event(self, p, sender, value, clock):
+        """Another player's element 3 event: deaths and respawns move its life counter."""
+        e = self.lives.on_player_event(sender, value, p.clock())
+        if self.attacker: self.attacker.finish.pop(sender, None); self.attacker.predicted.pop(sender, None)
+        t = e['type']
+        if t == damage.PE_DEATH_ATTACK:
+            if e['arg'] == p.index: self.kills += 1
+            self.log('station %d was splatted by player %d%s at %s (event %s)'
+                % (sender, e['arg'], ' = THE BOT' if e['arg'] == p.index else '', tuple(round(c) for c in e['pos']), value.hex()))
+        elif t in damage.DEATH_TYPES:
+            self.log('station %d died (type %d) at %s' % (sender, t, tuple(round(c) for c in e['pos'])))
+        elif t in damage.RESPAWN_TYPES:
+            self.log('station %d respawned (type %d, value %#x) at clock %d: its life counter is now %d'
+                % (sender, t, e['value'], clock, self.lives.life_of(sender)))
+        else:
+            self.log('station %d player event type %d: %s' % (sender, t, value.hex()))
+
+    def enemies(self, p):
+        """Living enemies with a fresh position: {station: {'pos', 'squid', 'damage'}}."""
+        now = time.monotonic(); ck = p.clock(); out = {}
+        if self.spawn is None: return out
+        for st, (t, s) in self.others.items():
+            if now - t > STATE_MAX_AGE or self.team_of(st) == self.spawn[2] or st == p.index: continue
+            if self.lives.is_dead(st): continue
+            out[st] = {'pos': (s['px'], s['py'], s['pz']), 'squid': bool(s['r27'] & ink.R27_SQUID), 'damage': s['d0'],
+                       'safe': not self.lives.can_hit(st, ck)}
+        return out
+
+    def write_status(self, p, enemies):
+        """--status FILE: positions for whoever drives the test player (JSON, rewritten with every state)."""
+        now = time.monotonic()
+        if not getattr(self, 'status_path', None) or now - self.status_at < 0.06: return
+        self.status_at = now
+        import json
+        w, v = self.walker, self.victim
+        d = {'time': time.time(), 'clock': p.clock(), 'index': p.index, 'phase': p.phase, 'stage': self.stage_name,
+             'bot': {'pos': list(w.pos), 'dead': v.dead, 'damage': v.health.damage, 'ink': self.tank.level, 'form': self.form,
+                     'deaths': v.deaths, 'kills': self.kills, 'target': self.tactics.target, 'sees': list(self.tactics.visible)},
+             'stations': {str(st): {'pos': [s['px'], s['py'], s['pz']], 'yaw': s['yaw'], 'damage': s['d0'], 'ink': s['d1'],
+                                    'age': now - t, 'team': self.team_of(st), 'dead': self.lives.is_dead(st), 'r27': s['r27']}
+                          for st, (t, s) in self.others.items()}}
+        tmp = self.status_path + '.tmp'
+        with open(tmp, 'w') as f: json.dump(d, f)
+        os.replace(tmp, self.status_path)
 
     def on_frame(self, p):
         if not p.battle: return
@@ -380,45 +458,89 @@ class BotApp(peerlib.App):
         if p.frame < self.next_state: return
         if not in_battle or self.spawn is None or ((ck - p.start_clock) & 0xffffffff) < 60:
             self.next_state = p.frame + 12
-            p.send_unreliable(cid, 0, IDLE_STATE)
-            self.states_sent += 1
+            idle = self.idle_state()
+            if idle is not None:
+                p.send_unreliable(cid, 0, idle); self.states_sent += 1
             return
         self.next_state = p.frame + 4
         if self.walker is None:
             if self.stage_name in self.stages: self.make_walker(p)
             else:
                 pos, facing, team = self.spawn
-                p.send_unreliable(cid, 0, self.standing_state(pos, facing, WALK)); self.states_sent += 1
+                p.send_unreliable(cid, 0, self.standing_state(pos, facing, self.flags())); self.states_sent += 1
                 return
-        if self.dead_until is not None:
-            if ((ck - self.dead_until) & 0xffffffff) < 0x80000000: self.respawn(p)
-            else:
-                p.send_unreliable(cid, 0, self.standing_state(self.dead_pos, self.dead_facing, DEAD)); self.states_sent += 1
-                return
-        w, sh = self.walker, self.shooter
-        w.step()
-        evs = [] if self.args.no_shoot else sh.events()
-        firing = sh.firing and not self.args.no_shoot
-        p.send_unreliable(cid, 0, self.moving_state(firing)); self.states_sent += 1
-        bullets = [eventlib.encode(dict(e, index=0, clock=0))[26:] for e in evs if e['element'] == 2]
-        if bullets:
-            p.send_events(cid, 2, bullets[:1]); self.sent[2] += 1
+        w, sh, v = self.walker, self.shooter, self.victim
+        out = v.tick(ck)
+        if v.just_respawned:
+            self.send_all(p, out)
+            self.place_at_spawn()
+            self.log('bot respawned at %s (life counter %d, respawn counter %d); sent respawn event %s'
+                % (tuple(round(c) for c in w.pos), v.life, v.respawns & 3, out[0][1].hex()))
+        enemies = self.enemies(p)
+        self.write_status(p, enemies)
+        if v.dead:
+            f = ink.state_fields(ink.SQUID, ink=self.tank.level); f.update(v.state_fields()); f['r27'] |= DEAD_GROUND
+            p.send_unreliable(cid, 0, self.standing_state(self.dead_pos, self.dead_facing, f)); self.states_sent += 1
+            self.attacker.bullets = []
+            return
+        if self.args.no_shoot:
+            w.hold = False; w.speed = ink.WALK_SPEED; w.step(); self.form, firing, evs = ink.HUMAN, False, []
+        else:
+            self.form, firing = self.tactics.step(enemies)
+            evs = sh.events() if firing else []
+        self.tank.tick(4, submerged=self.form == ink.SWIM)
+        if self.tactics.refilling != self.was_refilling:
+            self.was_refilling = self.tactics.refilling
+            self.log('ink tank %.2f: %s' % (self.tank.level, 'going to refill in own ink' if self.was_refilling else 'refilled, back to shooting'))
+        if self.form != self.was_form:
+            if ink.SWIM in (self.form, self.was_form):
+                self.log('%s at %s, ink tank %.2f' % ('swimming in own ink' if self.form == ink.SWIM else 'out of the ink',
+                    tuple(round(c) for c in w.pos), self.tank.level))
+            self.was_form = self.form
+        if self.tactics.target != self.was_target:
+            self.was_target = self.tactics.target
+            if self.was_target is not None:
+                self.log('shooting at station %d, %.0f away' % (self.was_target, math.dist(w.pos, enemies[self.was_target]['pos'])))
+        p.send_unreliable(cid, 0, self.moving_state(bool(firing and (evs or self.tank.can_shoot())))); self.states_sent += 1
         for e in evs:
-            if e['element'] == 1:
+            if e['element'] == 2:
+                p.send_events(cid, 2, [eventlib.encode(dict(e, index=0, clock=0))[26:]]); self.sent[2] += 1
+                self.attacker.fire((e['x'], e['y'], e['z']), (e['vx'], e['vy'], e['vz']), ck)
+            elif e['element'] == 1:
+                self.tactics.note_paint(e)
                 dist = math.hypot(e['x'] - w.pos[0], e['z'] - w.pos[2])
                 self.later.append((ck + int(2 * dist / 22.0) + 2, eventlib.encode(dict(e, index=0, clock=0))[26:]))
+        # the bot's own bullets against the enemies it can see: this console decides its hits
+        hits = self.attacker.step(ck, {st: e for st, e in enemies.items() if st in self.tactics.visible})
+        for payload in hits:
+            d = damage.decode_damage(payload)
+            p.send_events(cid, 4, [payload]); self.sent[4] += 1; self.damage_out += 1
+            self.log('hit station %d: sent damage %.2f (life %d); it reports damage %.2f'
+                % (d['target'], d['damage'], d['life'], enemies.get(d['target'], {}).get('damage', -1)))
         due = [x for x in self.later if ((ck - x[0]) & 0xffffffff) < 0x80000000]
         if due:
             self.later = [x for x in self.later if x not in due]
             p.send_events(cid, 1, [(v, c0) for c0, v in due[:15]]); self.sent[1] += len(due[:15])
 
+    def place_at_spawn(self):
+        pos, facing, team = self.spawn
+        w = self.walker
+        st = self.stages[self.stage_name][0]
+        f = st.ground.floor_below(pos[0], pos[1] + 5, pos[2])
+        w.pos = [pos[0], f[0] if f else pos[1], pos[2]]; w.path = []; w.facing = facing; w.vel = [0.0, 0.0, 0.0]
+        self.tank.refill(); self.later = []
+        if self.tactics: self.tactics.refilling = False; self.tactics.spot = None
+
     def send_final_state(self, p):
         cid = 0xd1 + p.index
         if self.walker is not None:
             self.walker.vel = [0.0, 0.0, 0.0]
+            self.form = ink.HUMAN
             p.send_unreliable(cid, 0, self.moving_state(False))
         else:
-            p.send_unreliable(cid, 0, IDLE_STATE)
+            idle = self.idle_state()
+            if idle is None: return
+            p.send_unreliable(cid, 0, idle)
         self.states_sent += 1
 
     def send_result(self, p, ck):
@@ -496,6 +618,7 @@ async def run_bot(args, k, n, hub, pia_port, stop):
     if k: await asyncio.sleep(k * args.stagger)
     rng = random.Random(None if args.seed is None else args.seed + k)
     app = BotApp(args, rng, log)
+    app.status_path = args.status and args.status + ('.%d' % k if k else '')
     if args.wua:
         app.load_game()
     else:
@@ -628,7 +751,9 @@ def main():
     ap.add_argument('--matches', type=int, default=0, help='leave after this many battles (default: stay)')
     ap.add_argument('--seconds', type=float, default=0, help='leave after this long')
     ap.add_argument('--no-shoot', action='store_true')
-    ap.add_argument('--immortal', action='store_true', help='ignore the host\'s bullets')
+    ap.add_argument('--immortal', action='store_true', help='ignore damage events aimed at the bot')
+    ap.add_argument('--hunt', action='store_true', help='always walk toward the nearest enemy (for tests)')
+    ap.add_argument('--status', help='write the bot\'s view of the battle to this JSON file while it plays')
     ap.add_argument('--seed', type=int)
     ap.add_argument('--trace', help='write every Pia packet to this file (udplog format, readable by tools/pia/pia.py)')
     ap.add_argument('--verbose', action='store_true')

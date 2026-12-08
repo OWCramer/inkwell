@@ -108,15 +108,25 @@ index + 1), kind 7, serial 9. 152 bits.
 - Rate: one event every 10 clock units (5 frames) while firing, 959 of 999 intervals. While
   firing, the state shows `r15 & 0x8` and `r27 & 0xc4`, and the ink tank falls about 0.005 per shot.
 
-## Element 3: death and respawn (32 bytes, layout from the capture only)
+## Element 3: player events (32 bytes)
 
-Six big-endian floats (position, then a direction), a 16-bit value, two bytes, four zero bytes.
+A plain struct, `float pos[3]; float vec[3]; u32 value; u8 type; s8 arg; 2 bytes padding` (send
+helper `0x2679c68`). `events.py` decodes it as `x y z fx fy fz value type arg pad`.
 
-- `what` = 2, `cause` = 12, direction 0: sent when the player died (all deaths in this capture
-  were falls; the state then shows `r27 & 0x14000` and y sinking).
-- `what` = 4, `cause` = 119, `timer` = 120: sent 590 to 633 clock units later (591 in 5 of 8) from the spawn point
-  (±580, 154, ±460) with a facing direction of (∓1, 0, 0).
-- A death by enemy ink was not captured, so the other values of `cause` and `what` are unknown.
+- type 2, value 12, direction 0: the player fell off the stage (every death in the 1v1 capture;
+  the state then shows `r27 & 0x14000` and y sinking). Type 1: fell in water.
+- type 4, value 0x00780077 (120, 119): back at the spawn point 590 to 633 clock units after a fall
+  (591 in 5 of 8), from (±580, 154, ±460) with a facing direction of (∓1, 0, 0).
+- type 0: splatted by a player; `arg` is that player's index. Type 3: back at the spawn point
+  after a splat, same value as type 4, 591 clock units later. Both seen live on 2026-12-07.
+
+## Element 4: damage (24 bytes)
+
+`float damage; s8 attacker; u8 flags | life << 4; s16 target; u16 weapon id; u16 kind; float
+dir[3]`. Sent by the attacker's console for each hit; the target's console applies it.
+
+Elements 3 and 4, health, the ink tank and the state flags are written up in
+`tools/bot/NOTES-damage.md`.
 
 ## What a bot has to send
 
@@ -139,8 +149,8 @@ end of the match.
 
 ## Open questions
 
-- Damage. Nothing here shows whether the receiver's copy of the bullet hurts the receiving player
-  or whether hits travel another way. The 1v1 had no kills by ink.
+- Damage: answered. Hits travel as element 4 events from the attacker's console
+  (`tools/bot/NOTES-damage.md`).
 - Whether paint requests are checked (range from the player, rate) before they are applied, and
   whether they count for the final score on each console separately.
 - What happens when an event is not acknowledged, and how many can be outstanding (the sender keeps

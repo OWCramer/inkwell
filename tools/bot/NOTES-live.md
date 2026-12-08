@@ -20,8 +20,9 @@ It signs in with an account from `tools/bot/.bot-accounts.json`, joins a
 Regular Battle session through matchmaking (or `--gid N`), connects to the
 host, plays `--matches` battles and leaves. If matchmaking makes the bot the
 host (nobody was searching) it ends participation and exits with code 3; the
-bot can only join, not host. Other options: `--no-shoot`, `--immortal`,
-`--seed`, `--trace file`, `--seconds N`, `--lan-address`, `--host-address`.
+bot can only join, not host. Other options: `--no-shoot`, `--immortal`
+(ignore damage), `--hunt` (always walk at the nearest enemy), `--status file` (the bot's view of
+the battle as JSON, for test scripts), `--seed`, `--trace file`, `--seconds N`, `--lan-address`, `--host-address`.
 
 ## What works (seen live)
 
@@ -113,10 +114,8 @@ Runs:
   stations it would need a station connection and clone subscription per peer.
 - Host migration: if the host leaves, the bot leaves.
 - The bot cannot host.
-- Deaths: the bot never died in any run. Its hit detection (three near passes of
-  enemy bullets in 3 s) and the death and respawn events are untested live. Real
-  damage rules are not known. The bot's bullets were not seen to splat the
-  player either (the scripted player mostly stayed near its own base).
+- Damage, deaths and respawns work both ways since runs d1 to d7 (later the same
+  day): see NOTES-damage.md, "Verified live". Not seen on screen.
 - Scoreboard points for the bot: run 4 showed 239p for the bot because it echoed
   the host's own value; the fix (send the bot team's total) ran in run 5 but
   the scoreboard was not seen.
@@ -126,7 +125,8 @@ Runs:
   its public address is whatever NEX saw; joining a player across the internet
   from a server is untested.
 - No packet loss was exercised beyond loopback and LAN.
-- Movement is the Walker from brain.py: no swimming, no ink tank model, no
+- Movement is the Walker and Tactics from brain.py: walking, an ink tank, sitting
+  in its own ink to refill. No swimming along ink, no jumping or climbing, no
   specials, no sub weapon.
 
 ## Blocked
@@ -143,8 +143,8 @@ Runs:
    points equal to its team total).
 2. Three stations: a second real client or a second bot in the same session;
    add per-peer station connect and clone subscription to `peer.py`.
-3. Work out damage: capture a real player being splatted by a real player and
-   compare with what the bot receives, then test the bot's death and respawn.
+3. Damage: done (NOTES-damage.md). Left: look at it on screen, and capture two
+   real players splatting each other.
 4. Host migration (mesh 0x49) or at least a clean rejoin.
 5. Generate player info instead of replaying it; pick gear and weapon.
 6. Run from the pod: public address, NAT type and timing over the internet.

@@ -27,11 +27,11 @@ EL_PAINT, EL_BULLET, EL_PLAYER_EVENT, EL_DAMAGE = 1, 2, 3, 4
 PE_DEATH_ATTACK = 0     # pos, vec, arg = attacker's player index, value = random seed for the splash
 PE_DEATH_WATER = 1      # pos
 PE_DEATH_FALL = 2       # pos, value (12 in every capture)
-PE_RESPAWN_SAVED = 3    # pos, facing, value = (timer_a << 16) | timer_b; respawn at a stored point
-PE_RESPAWN = 4          # same fields; respawn at the team's spawn point
+PE_RESPAWN_SPLAT = 3    # pos, facing, value = (timer_a << 16) | timer_b; back at the spawn point after a splat (seen live)
+PE_RESPAWN = 4          # same fields; back at the spawn point after a fall (1v1 capture)
 PE_NONE = 0x1a          # the value the senders start from; types 5..0x19 are other player actions
 DEATH_TYPES = (PE_DEATH_ATTACK, PE_DEATH_WATER, PE_DEATH_FALL)
-RESPAWN_TYPES = (PE_RESPAWN_SAVED, PE_RESPAWN)
+RESPAWN_TYPES = (PE_RESPAWN_SPLAT, PE_RESPAWN)
 
 RESPAWN_INVULNERABLE_FRAMES = 120   # player+0x4e4, sent as the high half of the respawn value
 RESPAWN_TIMER_B = 119               # player+0x4ec, the low half (meaning unknown)
@@ -56,22 +56,23 @@ def fall_event(pos): return encode_player_event(PE_DEATH_FALL, pos, value=FALL_V
 def water_event(pos): return encode_player_event(PE_DEATH_WATER, pos)
 
 
-def respawn_event(pos, facing):
+def respawn_event(pos, facing, type=PE_RESPAWN):
     """facing = (x, z) unit vector. Byte-identical to the captured respawns for the same inputs."""
-    return encode_player_event(PE_RESPAWN, pos, (facing[0], -0.0, facing[1]),
+    return encode_player_event(type, pos, (facing[0], -0.0, facing[1]),
                                (RESPAWN_INVULNERABLE_FRAMES << 16) | RESPAWN_TIMER_B)
 
 
 def as_events_dict(payload):
-    """The same event as a dict for tools/pia/events.py encode() (whose element 3 field names are
-    one byte off: its timer/cause/what are the u32 here, and end[0] is the type)."""
-    x, y, z, fx, fy, fz, timer, cause, what = struct.unpack('>6fHBB', payload[:28])
+    """The same event as a dict for tools/pia/events.py encode()."""
+    x, y, z, fx, fy, fz, value, type, arg, pad = struct.unpack('>6fIBbH', payload[:32])
     return {'element': 3, 'x': x, 'y': y, 'z': z, 'fx': fx, 'fy': fy, 'fz': fz,
-            'timer': timer, 'cause': cause, 'what': what, 'end': bytes(payload[28:32])}
+            'value': value, 'type': type, 'arg': arg, 'pad': pad}
 
 
 # ------------------------------------------------------------------ element 4: damage events
-# struct (0x2679a00): float damage; s8 cause; u8 flags; s16 target; u16 weapon; u16 kind; float vec[3]
+# struct (0x2679a00): float damage; s8 attacker; u8 flags; s16 target; u16 weapon; u16 kind; float vec[3]
+# attacker: the attacking player's index. The victim copies it into its death event (0x26573d0 ->
+# 0x2652568 -> health+0x38 -> 0x264f64c), so it is who gets the splat. Seen live.
 DMG_FLAG_FINAL = 1       # set on every event from the bullet path (0x267b970 forces it)
 DMG_FLAG_ATTR = 2        # an attack property bit; set on the captured shooter hits
 FINISHER_DAMAGE = 9.99   # 0x100ea728, sent 10 frames after a predicted kill the victim has not confirmed
@@ -79,17 +80,17 @@ FINISHER_DELAY_FRAMES = 10
 LIFE_MODULO = 15         # player+0x924: respawns so far, modulo 15
 
 
-def encode_damage(damage, target, life, weapon_id=102, kind=3, cause=0,
+def encode_damage(damage, target, life, weapon_id=102, kind=3, attacker=0,
                   flags=DMG_FLAG_FINAL | DMG_FLAG_ATTR, vec=(0.0, 0.0, 0.0)):
-    """target: victim's player index (0-7). life: victim's respawn count mod 15; the victim drops
-    the event when it does not match (0x2657598)."""
-    return struct.pack('>fbBhHH3f', damage, cause, (flags & 3) | ((life % LIFE_MODULO) << 4),
+    """target: victim's player index (0-7). attacker: the sender's own player index. life: victim's
+    respawn count mod 15; the victim drops the event when it does not match (0x2657598)."""
+    return struct.pack('>fbBhHH3f', damage, attacker, (flags & 3) | ((life % LIFE_MODULO) << 4),
                        target, weapon_id, kind, *vec)
 
 
 def decode_damage(payload):
-    damage, cause, flags, target, weapon, kind, vx, vy, vz = struct.unpack('>fbBhHH3f', payload[:24])
-    return {'damage': damage, 'cause': cause, 'flags': flags & 3, 'life': flags >> 4,
+    damage, attacker, flags, target, weapon, kind, vx, vy, vz = struct.unpack('>fbBhHH3f', payload[:24])
+    return {'damage': damage, 'attacker': attacker, 'flags': flags & 3, 'life': flags >> 4,
             'target': target, 'weapon': weapon, 'kind': kind, 'vec': (vx, vy, vz)}
 
 
@@ -220,7 +221,7 @@ class Victim:
         self.health = Health(); self.life = 0; self.respawns = 0
         self.dead = False; self.respawn_at = None; self.invulnerable_until = None
         self.deaths = 0; self.killer = None; self.just_respawned = False
-        self.rng = rng; self.last_clock = None
+        self.rng = rng; self.last_clock = None; self.death_type = None
 
     def invulnerable(self, clock):
         return self.invulnerable_until is not None and ((self.invulnerable_until - clock) & 0xffffffff) < 0x80000000 \
@@ -233,10 +234,12 @@ class Victim:
         if d['life'] != self.life % LIFE_MODULO: return []      # aimed at an earlier life
         if self.invulnerable(clock): return []
         if not self.health.hit(d['damage']): return []
-        return self.die(clock, pos, PE_DEATH_ATTACK, attacker=sender, hit_dir=d['vec'])
+        # the game names the player index the event carries, not the clone it came on
+        return self.die(clock, pos, PE_DEATH_ATTACK, attacker=d['attacker'] if 0 <= d['attacker'] < 8 else sender, hit_dir=d['vec'])
 
     def die(self, clock, pos, type=PE_DEATH_ATTACK, attacker=0, hit_dir=(0.0, 0.0, 0.0)):
         self.dead = True; self.deaths += 1; self.killer = attacker if type == PE_DEATH_ATTACK else None
+        self.death_type = type
         frames = RESPAWN_FRAMES_SPLAT if type == PE_DEATH_ATTACK else RESPAWN_FRAMES_FALL
         self.respawn_at = (clock + frames * CLOCK_PER_FRAME) & 0xffffffff
         if type == PE_DEATH_ATTACK:
@@ -257,7 +260,9 @@ class Victim:
         self.dead = False; self.respawn_at = None; self.health.reset()
         self.life = (self.life + 1) % LIFE_MODULO; self.respawns += 1; self.just_respawned = True
         self.invulnerable_until = (clock + RESPAWN_INVULNERABLE_FRAMES * CLOCK_PER_FRAME) & 0xffffffff
-        return [(EL_PLAYER_EVENT, respawn_event(self.spawn_pos, self.spawn_facing))]
+        # a real console sends type 3 after a splat and type 4 after a fall, from the same point (runs d1, d4)
+        type = PE_RESPAWN_SPLAT if self.death_type == PE_DEATH_ATTACK else PE_RESPAWN
+        return [(EL_PLAYER_EVENT, respawn_event(self.spawn_pos, self.spawn_facing, type))]
 
     def state_fields(self):
         """d0 = damage taken; r13 low two bits = respawn count (other consoles watch it change)."""
@@ -334,7 +339,7 @@ class Attacker:
             if self.lives.is_dead(t) or t not in targets: del self.finish[t]; self.predicted.pop(t, None); continue
             if clock >= due:
                 del self.finish[t]; self.predicted.pop(t, None)
-                out.append(encode_damage(FINISHER_DAMAGE, t, self.lives.life_of(t), self.weapon.weapon_id))
+                out.append(encode_damage(FINISHER_DAMAGE, t, self.lives.life_of(t), self.weapon.weapon_id, attacker=self.index))
         return out
 
     def _damage(self, target, amount, vec, info, clock):
@@ -345,7 +350,7 @@ class Attacker:
         self.predicted[target] = (have, clock)
         if have >= DEAD_AT and target not in self.finish:
             self.finish[target] = clock + FINISHER_DELAY_FRAMES * CLOCK_PER_FRAME
-        return encode_damage(amount, target, self.lives.life_of(target), self.weapon.weapon_id, vec=vec)
+        return encode_damage(amount, target, self.lives.life_of(target), self.weapon.weapon_id, attacker=self.index, vec=vec)
 
     def on_player_event(self, sender, payload, clock=0):
         """Pass every other player's element 3 event here (or to the shared LifeTracker)."""
@@ -363,7 +368,7 @@ def _selftest():
     live = bytes.fromhex('3e8f5c2900030001006600033ecbf3f5373e4000bc83c0cb')
     d = decode_damage(live)
     assert abs(d['damage'] - 0.28) < 1e-6 and d['target'] == 1 and d['weapon'] == 102 and d['life'] == 0 and d['flags'] == 3
-    assert encode_damage(d['damage'], 1, 0, 102, d['kind'], d['cause'], d['flags'], d['vec']) == live
+    assert encode_damage(d['damage'], 1, 0, 102, d['kind'], d['attacker'], d['flags'], d['vec']) == live
     # element 3 payloads from the 1v1 capture and the bot logs
     fall = bytes.fromhex('c40b8b6042a45aeec3a678b40000000000000000000000000000000c02000000')
     resp = bytes.fromhex('c4110000431a0000c3e600003f7fffff80000000800000000078007704000000')
@@ -390,9 +395,11 @@ def _selftest():
     for i in range(4): out = v.on_damage(encode_damage(0.28, 1, 0), 0, 1000 + 10 * i, pos)
     assert v.dead and len(out) == 1 and out[0][0] == EL_PLAYER_EVENT
     e = decode_player_event(out[0][1]); assert e['type'] == PE_DEATH_ATTACK and e['arg'] == 0 and e['pos'] == pos
+    # live, run d1: a real console's death and respawn after the bot's damage events
+    e = decode_player_event(bytes.fromhex('c2b48c0142a51de942018644bbb92a803c5bc994bd7281cf6a79daea00000000')); assert e['type'] == PE_DEATH_ATTACK
     assert v.tick(1030 + 2 * RESPAWN_FRAMES_SPLAT - 2) == []
     out = v.tick(1030 + 2 * RESPAWN_FRAMES_SPLAT)
-    assert not v.dead and v.life == 1 and decode_player_event(out[0][1])['type'] == PE_RESPAWN
+    assert not v.dead and v.life == 1 and decode_player_event(out[0][1])['type'] == PE_RESPAWN_SPLAT
     assert v.state_fields() == {'d0': 0.0, 'r13': 1}
     assert v.on_damage(encode_damage(0.28, 1, 1), 0, 1030 + 2 * RESPAWN_FRAMES_SPLAT + 100, pos) == [] and v.health.damage == 0
     assert v.on_damage(encode_damage(0.28, 1, 1), 0, 1030 + 2 * RESPAWN_FRAMES_SPLAT + 240, pos) == [] and v.health.damage > 0
@@ -407,7 +414,7 @@ def _selftest():
         a.fire((0.0, 10.0, 0.0), (22.0, 0.0, 0.0), clock)
         for _ in range(5):
             clock += 2; sent += a.step(clock, tg)
-    assert len(sent) == 4 and all(abs(decode_damage(s)['damage'] - 0.28) < 1e-6 and decode_damage(s)['target'] == 0 for s in sent)
+    assert len(sent) == 4 and all(abs(decode_damage(s)['damage'] - 0.28) < 1e-6 and decode_damage(s)['target'] == 0 and decode_damage(s)['attacker'] == 1 for s in sent)
     for _ in range(12): clock += 2; sent += a.step(clock, tg)
     assert len(sent) == 5 and abs(decode_damage(sent[4])['damage'] - FINISHER_DAMAGE) < 1e-5
     a.fire((0.0, 10.0, 0.0), (22.0, 0.0, 0.0), clock)                          # a miss: target is 40 to the side

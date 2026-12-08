@@ -44,12 +44,15 @@ def load(d):
 class Ground:
     """Height queries over walkable (upward-facing) triangles, bucketed on a 2D grid."""
     def __init__(self, tris, cell=20.0, min_up=0.5):
-        self.cell = cell; self.grid = defaultdict(list); self.walls = []
+        self.cell = cell; self.grid = defaultdict(list); self.walls = []; self.all = defaultdict(list)
         for t in tris:
             v1, v2, v3, n, flags = t
+            xs = (v1[0], v2[0], v3[0]); zs = (v1[2], v2[2], v3[2])
+            for gx in range(int(math.floor(min(xs) / cell)), int(math.floor(max(xs) / cell)) + 1):
+                for gz in range(int(math.floor(min(zs) / cell)), int(math.floor(max(zs) / cell)) + 1):
+                    self.all[(gx, gz)].append(t)
             if n[1] < min_up:
                 self.walls.append(t); continue
-            xs = (v1[0], v2[0], v3[0]); zs = (v1[2], v2[2], v3[2])
             for gx in range(int(math.floor(min(xs) / cell)), int(math.floor(max(xs) / cell)) + 1):
                 for gz in range(int(math.floor(min(zs) / cell)), int(math.floor(max(zs) / cell)) + 1):
                     self.grid[(gx, gz)].append(t)
@@ -71,3 +74,26 @@ class Ground:
         for h, flags in self.heights(x, z):
             if h <= y + step: return h, flags
         return None
+
+    def blocked(self, p0, p1):
+        """Does any triangle (wall or floor) cut the straight segment p0-p1? For lines of sight."""
+        d = _sub(p1, p0); length = math.sqrt(_dot(d, d))
+        if length < 1e-6: return False
+        seen = set(); steps = int(length / (self.cell * 0.5)) + 1
+        for i in range(steps + 1):
+            t = i / steps
+            key = (int(math.floor((p0[0] + d[0] * t) / self.cell)), int(math.floor((p0[2] + d[2] * t) / self.cell)))
+            if key in seen: continue
+            seen.add(key)
+            for tri in self.all.get(key, ()):
+                v1, v2, v3 = tri[0], tri[1], tri[2]
+                e1, e2 = _sub(v2, v1), _sub(v3, v1)
+                h = _cross(d, e2); a = _dot(e1, h)
+                if abs(a) < 1e-9: continue
+                f = 1.0 / a; sv = _sub(p0, v1); u = f * _dot(sv, h)
+                if u < 0.0 or u > 1.0: continue
+                q = _cross(sv, e1); v = f * _dot(d, q)
+                if v < 0.0 or u + v > 1.0: continue
+                tt = f * _dot(e2, q)
+                if 0.0 < tt < 1.0: return True
+        return False
