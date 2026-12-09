@@ -7,10 +7,13 @@ import "./styles.css";
 async function start() {
   // In a plain browser (vite dev without Tauri) run against the pretend backend, so the
   // screens can be worked on anywhere. ?scenario=fresh|needsUpdate|ready|signedIn|offline
+  // ?models=<url> loads 3D models you converted from your own dump and serve locally (see
+  // MockOptions.models); without it the character preview shows its placeholder.
   if (!isTauri()) {
     const { createMockClient } = await import("@inkwell/splatoon/mock");
-    const scenario = new URLSearchParams(location.search).get("scenario") ?? "ready";
-    setDefaultClient(createMockClient({ scenario: scenario as never }));
+    const params = new URLSearchParams(location.search);
+    const scenario = params.get("scenario") ?? "ready";
+    setDefaultClient(createMockClient({ scenario: scenario as never, models: params.get("models") ?? undefined }));
   }
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

@@ -1,10 +1,14 @@
 // Types generated from the launcher's Rust code: `cargo test export_bindings` in launcher/src-tauri.
 export type * from "./AccountInfo";
+export type * from "./ArmoryState";
+export type * from "./ArmoryView";
 export type * from "./Catalog";
 export type * from "./CategoryView";
+export type * from "./CharacterPreview";
 export type * from "./ControlSettings";
 export type * from "./ControlsView";
 export type * from "./Gear";
+export type * from "./GearIcons";
 export type * from "./GearLists";
 export type * from "./GearPick";
 export type * from "./GraphicsSettings";
@@ -20,4 +24,5 @@ export type * from "./ProgressEvent";
 export type * from "./Status";
 export type * from "./UpdateInfo";
 export type * from "./Weapon";
+export type * from "./WeaponIcons";
 export * from "./constants";

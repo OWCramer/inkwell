@@ -14,8 +14,9 @@ import type {
 } from "../generated";
 import type { PickFileOptions, Transport } from "../transport";
 import { SAMPLE_CATALOG } from "./catalog";
+import { emptyArmory, mockArmory, placeholderPicture } from "./armory";
 
-export { SAMPLE_CATALOG };
+export { SAMPLE_CATALOG, mockArmory, placeholderPicture };
 
 export type MockScenario =
   /** First run: nothing chosen yet. */
@@ -41,6 +42,16 @@ export interface MockOptions {
   failures?: Partial<Record<CommandName, string>>;
   /** What the file pickers "choose". Return null to act as if the player cancelled. */
   pickFile?: (options: PickFileOptions) => string | null;
+  /** The armory's pictures: "extracting" (default) reads them for `armoryTakes` ms after the first
+   *  request, then sends the `armory` event; "ready" has them at once; "unavailable" never does. */
+  armory?: "ready" | "extracting" | "unavailable";
+  /** How long the pretend extraction takes, in ms. Default 1500. */
+  armoryTakes?: number;
+  /** Where to load 3D models from, laid out like the launcher's armory cache
+   *  (`character/girl.glb`, `models/on-girl/head_CAP000.glb`, ...). The mock has no models of its
+   *  own: point this at a folder you converted from your own dump, served locally, to work on the
+   *  3D preview in a browser. Unset, the character is null and `armory.model` rejects. */
+  models?: string;
 }
 
 const NEWS = [
@@ -109,6 +120,21 @@ export function createMockTransport(options: MockOptions = {}): Transport {
   };
   let controls: ControlSettings = { motion: false, aimSensitivity: 0, invertY: false, invertX: false, rumble: 0.5, deadzone: 0.15, remap: {} };
   const listeners = new Map<string, Set<(p: unknown) => void>>();
+  // With `models`, the character and (if the folder has palette.json, as the launcher's cache
+  // does) the game's skin and eye colours come from that folder.
+  let palette: Promise<{ skinTones: string[] | null; eyeColors: string[] | null }> | null = null;
+  const withModels = async (view: ReturnType<typeof mockArmory>) => {
+    if (!options.models) return view;
+    palette ??= fetch(`${options.models}/palette.json`)
+      .then((r) => (r.ok ? r.json() : { skinTones: null, eyeColors: null }))
+      .catch(() => ({ skinTones: null, eyeColors: null }));
+    const { skinTones, eyeColors } = await palette;
+    return {
+      ...view, skinTones: skinTones ?? null, eyeColors: eyeColors ?? null,
+      character: { girl: `${options.models}/character/girl.glb`, boy: `${options.models}/character/boy.glb` },
+    };
+  };
+  let armory: "ready" | "extracting" | "unavailable" | "idle" = options.armory === "extracting" || !options.armory ? "idle" : options.armory;
 
   const emit = (event: string, payload: unknown) => listeners.get(event)?.forEach((h) => h(payload));
   const set = (patch: Partial<Status>) => (status = { ...status, ...patch });
@@ -156,6 +182,24 @@ export function createMockTransport(options: MockOptions = {}): Transport {
     set_controls: ({ settings }) => ((controls = settings), handlers.get_controls()),
     get_loadout: () => ({ loadout, catalog: SAMPLE_CATALOG, subAbilities: [...SUB_ABILITIES] }),
     set_loadout: ({ loadout: l }) => ((loadout = l), null),
+    async get_armory() {
+      if (!status.gamePath) return emptyArmory("unavailable", "Choose your game dump to see your gear.");
+      if (armory === "unavailable") return emptyArmory("unavailable", "Couldn't read pictures from your game files.");
+      if (armory === "ready") return withModels(mockArmory(SAMPLE_CATALOG));
+      if (armory === "idle") {
+        armory = "extracting";
+        setTimeout(() => {
+          armory = "ready";
+          emit("armory", null);
+        }, options.armoryTakes ?? 1500);
+      }
+      return emptyArmory("extracting");
+    },
+    get_armory_model({ kind, key, gender, onCharacter }) {
+      if (!options.models) throw "the mock has no 3D models";
+      const body = gender === 1 ? "boy" : "girl";
+      return `${options.models}/models/${onCharacter ? `on-${body}/${kind}_${key}` : `${kind}/${key}`}.glb`;
+    },
     async play() {
       if (status.running) throw "the game is already running";
       if (!status.gamePath) throw "choose your game dump first";

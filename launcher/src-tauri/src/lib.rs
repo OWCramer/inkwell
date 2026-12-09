@@ -4,8 +4,10 @@
 
 mod account;
 mod archive;
+pub mod armory;
 mod controls;
 mod download;
+pub mod gamefs;
 mod graphics;
 mod selfupdate;
 mod injector;
@@ -120,6 +122,7 @@ struct App {
     server_error: Mutex<Option<String>>,
     busy: AtomicBool,
     running: AtomicBool,
+    armory: std::sync::Arc<armory::Armory>,
 }
 
 impl App {
@@ -277,9 +280,10 @@ async fn refresh(app: TauriState<'_, App>) -> Result<Status, String> {
 }
 
 #[tauri::command]
-fn set_game_path(app: TauriState<'_, App>, path: PathBuf) -> Result<Status, String> {
+fn set_game_path(handle: AppHandle, app: TauriState<'_, App>, path: PathBuf) -> Result<Status, String> {
     let resolved = setup::resolve_game_path(&path).map_err(err)?;
     app.update_state(|s| s.game_path = Some(resolved))?;
+    armory_view(&handle, &app);
     Ok(build_status(&app, true))
 }
 
@@ -299,6 +303,7 @@ async fn set_update_path(handle: AppHandle, app: TauriState<'_, App>, path: Path
     let res = tauri::async_runtime::spawn_blocking(move || update::install(&layout, &path)).await;
     app.busy.store(false, Ordering::SeqCst);
     res.map_err(err)?.map_err(err)?;
+    armory_view(&handle, &app);
     Ok(build_status(&app, true))
 }
 
@@ -462,6 +467,41 @@ async fn get_loadout(app: TauriState<'_, App>) -> Result<LoadoutView, String> {
         catalog: load_catalog(&app).await,
         sub_abilities: savedata::SUB_ABILITIES.to_vec(),
     })
+}
+
+/// Pictures for the loadout, from the player's own dump. Starts reading them in the
+/// background the first time; an `armory` event says when they're ready.
+#[tauri::command]
+fn get_armory(handle: AppHandle, app: TauriState<'_, App>) -> armory::ArmoryView {
+    armory_view(&handle, &app)
+}
+
+fn armory_view(handle: &AppHandle, app: &App) -> armory::ArmoryView {
+    let sources = armory::sources(app.snapshot().game_path.as_deref(), &app.layout.titles_dir());
+    let h = handle.clone();
+    app.armory.view(sources, move || {
+        let _ = h.emit("armory", ());
+    })
+}
+
+/// A 3D model (GLB URL for the `armory` scheme) of an item from the player's own dump:
+/// `kind` is weapon/sub/special/head/clothes/shoes, `key` a catalog key or id, `gender`
+/// 0 girl / 1 boy (gear has per-body models); `on_character` places gear on the character.
+#[tauri::command]
+async fn get_armory_model(
+    app: TauriState<'_, App>,
+    kind: String,
+    key: String,
+    gender: u8,
+    on_character: bool,
+) -> Result<String, String> {
+    let kind = armory::model::ItemKind::parse(&kind).ok_or_else(|| format!("unknown item kind {kind}"))?;
+    let sources = armory::sources(app.snapshot().game_path.as_deref(), &app.layout.titles_dir());
+    let armory = app.armory.clone();
+    tokio::task::spawn_blocking(move || armory.model_url(&sources, kind, &key, gender, on_character))
+        .await
+        .map_err(err)?
+        .map_err(|e| format!("{e:#}"))
 }
 
 #[tauri::command]
@@ -657,9 +697,19 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol(armory::SCHEME, |ctx, req| {
+            let app = ctx.app_handle().state::<App>();
+            let path = req.uri().path().to_string();
+            let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+            match app.armory.serve(&path) {
+                Some((body, mime)) => builder.header("Content-Type", mime).header("Cache-Control", "max-age=31536000, immutable").body(body).unwrap(),
+                None => builder.status(404).body(Vec::new()).unwrap(),
+            }
+        })
         .setup(|app| {
             let root = app.path().app_data_dir()?;
             let layout = Layout::new(root);
+            let armory = std::sync::Arc::new(armory::Armory::new(layout.armory_dir()));
             let manifest_url =
                 std::env::var("INKWELL_MANIFEST_URL").unwrap_or_else(|_| DEFAULT_MANIFEST_URL.to_string());
             app.manage(App {
@@ -670,7 +720,10 @@ pub fn run() {
                 server_error: Mutex::new(None),
                 busy: AtomicBool::new(false),
                 running: AtomicBool::new(false),
+                armory,
             });
+            // Read the armory's pictures in the background if they aren't cached yet.
+            armory_view(app.handle(), &app.state::<App>());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -688,6 +741,8 @@ pub fn run() {
             set_controls,
             get_loadout,
             set_loadout,
+            get_armory,
+            get_armory_model,
             play,
             selfupdate::check_launcher_update,
             selfupdate::install_launcher_update

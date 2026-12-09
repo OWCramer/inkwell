@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { SplatoonProvider, useLoadout, usePlay, useSetup } from "../src/react";
+import { SplatoonProvider, useArmory, useArmoryModels, useLoadout, usePlay, useSetup } from "../src/react";
+import type { ArmoryModelRequest } from "../src";
 import { createMockClient } from "../src/mock";
 
 const fast = { latency: 0, slowness: 0, gameRunsFor: 10_000 };
@@ -19,6 +20,12 @@ function Steps() {
 function WeaponName() {
   const { weapon, setWeapon } = useLoadout();
   return <button onClick={() => setWeapon(1010)}>{weapon?.name ?? "…"}</button>;
+}
+
+function WeaponPicture() {
+  const { state, weapon } = useArmory();
+  const src = weapon(1040).main;
+  return <p>{state}{src ? <img alt="Splattershot" src={src} /> : null}</p>;
 }
 
 afterEach(cleanup);
@@ -42,5 +49,33 @@ describe("react hooks", () => {
     await act(async () => btn.click());
     expect(screen.getByRole("button").textContent).toBe("Splattershot Jr.");
     expect((await client.loadout.get()).loadout.weapon).toBe(1010);
+    // Still there once the save has finished (it used to roll back on success).
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    expect(screen.getByRole("button").textContent).toBe("Splattershot Jr.");
+  });
+
+  it("fetches 3D models, with null for items that have none", async () => {
+    const client = createMockClient({ ...fast, models: "http://models.test" });
+    function Models() {
+      const { urls, loading } = useArmoryModels(REQUESTS);
+      return <p>{loading ? "loading" : urls.map(String).join(" ")}</p>;
+    }
+    render(<SplatoonProvider client={client}><Models /></SplatoonProvider>);
+    await screen.findByText("http://models.test/models/on-boy/head_CAP000.glb http://models.test/models/weapon/Shot_Normal00.glb");
+    const bare = createMockClient(fast);
+    await expect(bare.armory.model(REQUESTS[0]!)).rejects.toThrow(/no 3D models/);
+  });
+
+  it("shows armory pictures once extraction finishes", async () => {
+    const client = createMockClient({ ...fast, armoryTakes: 10 });
+    render(<SplatoonProvider client={client}><WeaponPicture /></SplatoonProvider>);
+    await screen.findByText("extracting");
+    const img = await screen.findByAltText("Splattershot");
+    expect(img.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
   });
 });
+
+const REQUESTS: ArmoryModelRequest[] = [
+  { kind: "head", key: "CAP000", gender: 1, onCharacter: true },
+  { kind: "weapon", key: "Shot_Normal00", gender: 0, onCharacter: false },
+];

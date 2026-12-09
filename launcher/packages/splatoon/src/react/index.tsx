@@ -5,13 +5,14 @@ import {
   type ReactNode,
 } from "react";
 import { getClient, type SplatoonClient } from "../client";
-import type { EventName, Events } from "../commands";
+import type { ArmoryModelRequest, EventName, Events } from "../commands";
 import {
-  playState, progressFraction, setupSteps, findWeapon, findGear, type GearSlot, type PlayState, type SetupStep,
+  playState, progressFraction, setupSteps, findWeapon, findGear, weaponPictures, gearPicture, abilityPicture,
+  type GearSlot, type PlayState, type SetupStep, type WeaponPictures,
 } from "../derive";
-import { SplatoonError } from "../errors";
+import { SplatoonError, toSplatoonError } from "../errors";
 import type {
-  Catalog, ControlSettings, ControlsView, GearPick, GraphicsSettings, GraphicsView, LauncherUpdate, Loadout,
+  ArmoryView, Catalog, ControlSettings, ControlsView, GearPick, GraphicsSettings, GraphicsView, LauncherUpdate, Loadout,
   LoadoutView, ProgressEvent, Status,
 } from "../generated";
 import type { Readable } from "../store";
@@ -203,7 +204,11 @@ export interface UseLoadout {
 export function useLoadout(): UseLoadout {
   const client = useSplatoon();
   const { data: view, setData, reload, error: loadError } = useResource(() => client.loadout.get());
-  const save = useAction((l: Loadout) => client.loadout.set(l));
+  // Resolves true once saved (undefined means it failed and was rolled back below).
+  const save = useAction(async (l: Loadout) => {
+    await client.loadout.set(l);
+    return true as const;
+  });
   const viewRef = useRef(view);
   viewRef.current = view;
 
@@ -242,6 +247,89 @@ export function useLoadout(): UseLoadout {
     weapon: catalog && loadout ? findWeapon(catalog, loadout.weapon) : undefined,
     gear: (slot) => (catalog && loadout ? findGear(catalog, slot, loadout[slot].id) : undefined),
   };
+}
+
+export interface UseArmory {
+  /** Null while loading. */
+  view: ArmoryView | null;
+  /** "ready", "extracting" (pictures are being read from the dump) or "unavailable"; null while loading. */
+  state: ArmoryView["state"] | null;
+  /** Main weapon, sub and special pictures for a weapon set id. */
+  weapon: (id: number) => WeaponPictures;
+  gear: (slot: GearSlot, id: number) => string | null;
+  /** By English ability name. */
+  ability: (name: string) => string | null;
+  /** "#rrggbb" per skin tone / eye colour (indexed like the catalog's names); null until known. */
+  skinTones: string[] | null;
+  eyeColors: string[] | null;
+  character: ArmoryView["character"];
+  reload: () => Promise<unknown>;
+}
+
+/** Pictures for the loadout, from the player's own dump. Refreshes itself when extraction
+ *  finishes and when the player picks a different game or update. */
+export function useArmory(): UseArmory {
+  const client = useSplatoon();
+  const status = useReadable(client.status);
+  const { data: view, reload } = useResource(() => client.armory.get());
+  useBackendEvent("armory", () => void reload());
+  const source = `${status?.gamePath ?? ""}|${status?.gameUpdate?.version ?? ""}`;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    void reload();
+  }, [source, reload]);
+  return {
+    view,
+    state: view?.state ?? null,
+    weapon: (id) => weaponPictures(view, id),
+    gear: (slot, id) => gearPicture(view, slot, id),
+    ability: (name) => abilityPicture(view, name),
+    skinTones: view?.skinTones ?? null,
+    eyeColors: view?.eyeColors ?? null,
+    character: view?.character ?? null,
+    reload,
+  };
+}
+
+export interface UseArmoryModels {
+  /** One URL per request, in order; null for an item with no model (or while loading). */
+  urls: (string | null)[];
+  loading: boolean;
+  /** The first failure, if every request failed. */
+  error: SplatoonError | null;
+}
+
+/** 3D models (.glb URLs) for a set of items, e.g. the gear to dress the character in. Pass
+ *  null while there's nothing to ask for. Items without a model come back as null; the rest
+ *  still load. */
+export function useArmoryModels(requests: ArmoryModelRequest[] | null): UseArmoryModels {
+  const client = useSplatoon();
+  const key = requests ? JSON.stringify(requests) : "";
+  const [state, setState] = useState<UseArmoryModels>({ urls: [], loading: false, error: null });
+  useEffect(() => {
+    if (!requests || requests.length === 0) {
+      setState({ urls: [], loading: false, error: null });
+      return;
+    }
+    let live = true;
+    setState((s) => ({ ...s, loading: true }));
+    void Promise.allSettled(requests.map((r) => client.armory.model(r))).then((results) => {
+      if (!live) return;
+      const urls = results.map((r) => (r.status === "fulfilled" ? r.value : null));
+      const failed = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
+      const error = urls.every((u) => u === null) && failed ? toSplatoonError(failed.reason, "get_armory_model") : null;
+      setState({ urls, loading: false, error });
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, key]);
+  return state;
 }
 
 export function useGraphics() {

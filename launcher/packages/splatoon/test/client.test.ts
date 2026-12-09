@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SplatoonError, playState, setupSteps } from "../src";
-import { createMockClient } from "../src/mock";
+import { GEAR_SLOTS, SplatoonError, abilityPicture, gearPicture, playState, setupSteps, weaponPictures } from "../src";
+import { createMockClient, placeholderPicture } from "../src/mock";
 
 const fast = { latency: 0, slowness: 0, gameRunsFor: 20 };
 
@@ -51,5 +51,42 @@ describe("client against the mock", () => {
     const client = createMockClient({ ...fast, scenario: "fresh", pickFile: () => null });
     expect(await client.game.choose()).toBeNull();
     expect(await client.account.chooseWiiU()).toBeNull();
+  });
+});
+
+describe("armory", () => {
+  it("is unavailable until a dump is chosen", async () => {
+    const client = createMockClient({ ...fast, scenario: "fresh" });
+    const a = await client.armory.get();
+    expect(a.state).toBe("unavailable");
+    expect(a.message).toMatch(/game dump/);
+  });
+
+  it("extracts in the background, then has a picture for every catalog item", async () => {
+    const client = createMockClient({ ...fast, armoryTakes: 5 });
+    expect((await client.armory.get()).state).toBe("extracting");
+    await new Promise<void>((done) => client.on("armory", () => done()));
+    const a = await client.armory.get();
+    expect(a.state).toBe("ready");
+    const { catalog, subAbilities } = await client.loadout.get();
+    for (const w of catalog!.weapons) {
+      expect(weaponPictures(a, w.id).main).toMatch(/^data:image\/svg\+xml/);
+      expect(weaponPictures(a, w.id).sub).toBeTruthy();
+      expect(weaponPictures(a, w.id).special).toBeTruthy();
+    }
+    for (const slot of GEAR_SLOTS) {
+      for (const g of catalog!.gear[slot]) {
+        expect(gearPicture(a, slot, g.id)).toBeTruthy();
+        expect(abilityPicture(a, g.ability)).toBeTruthy();
+      }
+    }
+    for (const name of subAbilities) expect(abilityPicture(a, name)).toBeTruthy();
+    expect(weaponPictures(a, 999_999)).toEqual({ main: null, sub: null, special: null });
+  });
+
+  it("draws its own placeholder art", () => {
+    const svg = decodeURIComponent(placeholderPicture("weapon", "Splattershot Jr.").split(",")[1]);
+    expect(svg).toContain(">SJ</text>");
+    expect(svg.startsWith("<svg")).toBe(true);
   });
 });

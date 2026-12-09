@@ -7,6 +7,7 @@
 //! <app data>/
 //!   state.json            launcher state (game path, installed versions)
 //!   downloads/            temporary downloads
+//!   armory/               icons read from the player's dump (see armory.rs)
 //!   runtime/              the bundled emulator (replaced on runtime updates)
 //!     Cemu.app | Cemu.exe | Cemu.AppImage
 //!     portable/           emulator profile on macOS/Windows (kept across updates)
@@ -72,6 +73,11 @@ impl Layout {
     /// Game updates the player supplied; the emulator scans this folder for titles.
     pub fn titles_dir(&self) -> PathBuf {
         self.root.join("titles")
+    }
+
+    /// Pictures (and other data) the launcher derived from the player's own game files.
+    pub fn armory_dir(&self) -> PathBuf {
+        self.root.join("armory")
     }
 
     pub fn mlc_dir(&self) -> PathBuf {

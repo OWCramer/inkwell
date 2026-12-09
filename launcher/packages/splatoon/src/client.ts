@@ -1,8 +1,8 @@
 // The launcher's backend as one typed object: setup, account, loadout, settings and playing.
-import type { CommandName, Commands, EventName, Events } from "./commands";
+import type { ArmoryModelRequest, CommandName, Commands, EventName, Events } from "./commands";
 import { toSplatoonError } from "./errors";
 import type {
-  ControlSettings, ControlsView, GraphicsSettings, GraphicsView, LauncherUpdate, Loadout, LoadoutView,
+  ArmoryView, ControlSettings, ControlsView, GraphicsSettings, GraphicsView, LauncherUpdate, Loadout, LoadoutView,
   ProgressEvent, Status,
 } from "./generated";
 import { Store, type Readable } from "./store";
@@ -51,6 +51,16 @@ export interface SplatoonClient {
   loadout: {
     get(): Promise<LoadoutView>;
     set(loadout: Loadout): Promise<void>;
+  };
+
+  /** Pictures of weapons, gear and abilities, read from the player's own dump. */
+  armory: {
+    /** The armory now. The first call starts reading the dump in the background (state
+     *  "extracting"); an `armory` event follows when it's done. */
+    get(): Promise<ArmoryView>;
+    /** A glTF binary (.glb) URL for one item, converted from the dump on first request
+     *  (a few ms to a quarter second) and cached after. Rejects if the item has no model. */
+    model(request: ArmoryModelRequest): Promise<string>;
   };
 
   graphics: {
@@ -166,6 +176,11 @@ export function createClient(transport: Transport = tauriTransport()): SplatoonC
     loadout: {
       get: () => call("get_loadout"),
       set: async (loadout) => void (await call("set_loadout", { loadout })),
+    },
+
+    armory: {
+      get: () => call("get_armory"),
+      model: (request) => call("get_armory_model", request),
     },
 
     graphics: {

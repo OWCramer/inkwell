@@ -1,5 +1,5 @@
 // What the UI shows, worked out from the status, so every screen agrees.
-import type { Catalog, Gear, ProgressEvent, Status, Weapon } from "./generated";
+import type { ArmoryView, Catalog, Gear, ProgressEvent, Status, Weapon } from "./generated";
 
 export type SetupStepId = "game" | "update" | "account" | "content";
 
@@ -140,3 +140,21 @@ export const GEAR_SLOTS: readonly GearSlot[] = ["head", "clothes", "shoes"];
 
 export const findWeapon = (c: Catalog, id: number): Weapon | undefined => c.weapons.find((w) => w.id === id);
 export const findGear = (c: Catalog, slot: GearSlot, id: number): Gear | undefined => c.gear[slot].find((g) => g.id === id);
+
+// ---------- armory ----------
+
+/** Picture URLs for one weapon set (main weapon, sub, special); null where there is none. */
+export interface WeaponPictures {
+  main: string | null;
+  sub: string | null;
+  special: string | null;
+}
+
+const NO_WEAPON: WeaponPictures = { main: null, sub: null, special: null };
+
+/** The armory's picture for a weapon set id. */
+export const weaponPictures = (a: ArmoryView | null, id: number): WeaponPictures => a?.weapons[id] ?? NO_WEAPON;
+/** The armory's picture for a gear item. */
+export const gearPicture = (a: ArmoryView | null, slot: GearSlot, id: number): string | null => a?.gear[slot][id] ?? null;
+/** The armory's picture for an ability, by its English name (as in the catalog and SUB_ABILITIES). */
+export const abilityPicture = (a: ArmoryView | null, name: string): string | null => a?.abilities[name] ?? null;

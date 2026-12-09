@@ -36,6 +36,9 @@ base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
 tokio = { version = "1", features = ["fs", "io-util", "process", "rt", "macros"] }
 tauri-plugin-process = "2"
+# gamefs/armory: reading the player's own dump (.wua blocks are zstd) and writing icon PNGs
+ruzstd = "=0.8.3"
+png = "=0.18.1"
 
 [dev-dependencies]
 ts-rs = "12"
