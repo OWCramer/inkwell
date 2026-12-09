@@ -131,6 +131,7 @@ class Link:
         self.next_rtt = 0.0
         # clone protocol
         self.probed = None                     # when its NAT probe request arrived
+        self.reprobe = None                    # [when, how many more] probes to the address its own probe came from
         self.clock_reqs = {}                   # tick -> time sent (clone clock requests to it)
         self.clock_rounds = 0
         self.next_clock_req = 0.0
@@ -269,6 +270,7 @@ class Peer:
         self.join_clock = 0
         self.stage_id = None
         self.leaving = False
+        self.host_gone = False                 # host_lost(): leaving without the host
         # for a bot that is not on the players' network (the server's bots):
         self.host_probe_wait = 0.0             # let the host's NAT probe arrive first, for this long
         self.remote_only = False               # private addresses only of stations behind our own public address
@@ -336,12 +338,15 @@ class Peer:
 
     def probe(self, rvcid, pid, addr):
         """NEX InitiateProbe: a station that is joining wants us to send it NAT probes."""
-        if self.remote_only and is_private(addr[0]) and addr[0] != self.private['addr']: return
+        # an address on somebody else's network is no use, but the station is known from now on:
+        # its own probe may come before its public address does
+        skip = self.remote_only and is_private(addr[0]) and addr[0] != self.private['addr']
         l = self.find_link(rvcid)
         if l is None:
-            l = self.add_link(rvcid, pid, [addr], False)
+            l = self.add_link(rvcid, pid, [] if skip else [addr], False)
             self.log('probing a new station: pid %d rvcid %d at %s:%d' % (pid, rvcid, addr[0], addr[1]))
-        elif addr not in l.addrs: l.addrs.append(addr)
+        elif not skip and addr not in l.addrs: l.addrs.append(addr)
+        if skip: return
         l.probes += 1
         for _ in range(2):
             self.send_addr(pia.NAT, 1, pia.build_nat_probe(self.rvcid, False, self.tick()), addr, flags=8)
@@ -484,6 +489,13 @@ class Peer:
                 link.addrs.insert(0, addr)
                 link.probe_sent = 0.0
                 self.log('found %s at %s:%d: its NAT probe came from there, not from one of its station URLs' % (link.label(), addr[0], addr[1]))
+                if link.state == 'wait':
+                    # A station that joined after us sends its connect request only once our probe
+                    # has reached it, and the probes sent to its station URL did not (seen live:
+                    # a player joining a lobby of server bots left after 50 s). Probe it here.
+                    link.probes += 1; link.reprobe = [self.now() + 0.5, 4]
+                    for _ in range(2):
+                        self.send_addr(pia.NAT, 1, pia.build_nat_probe(self.rvcid, False, self.tick()), addr, flags=8)
         elif port == 2 and len(p) >= 4:
             if link is None: link = self.find_link(u32(p, 0), addr)
             if link is not None and link.probe_ok is None:
@@ -554,7 +566,7 @@ class Peer:
             if link.is_host: self.close('connection refused (%d)' % d['result'])
         elif k == 'disconnect_req':
             self.send_addr(pia.STATION, 0, pia.build_disconnect_resp(), link)
-            if link.is_host: self.close('host disconnected us')
+            if link.is_host: self.host_lost('host disconnected us')
             else: self.drop_link(link, 'it disconnected')
         elif k == 'disconnect_resp':
             link.got.add('disconnect_resp')
@@ -648,6 +660,15 @@ class Peer:
     def on_mesh_msg(self, p, link):
         d = pia.parse_mesh(p)
         k = d['type']
+        if p[:1] == b'\x4a' and not link.is_host:
+            # Sent to every station, every 0.5 s, by a real player whose game lost the host (seen 4 s
+            # after the host's game was killed mid-battle): the start of a host migration. A bot
+            # cannot host and does not answer it, so the player would wait on the bots until they
+            # time out. Taken as such only when the host has gone quiet for this bot too.
+            if self.now() - self.hostlink.last_rx > 2 and not self.leaving and not self.closed.done():
+                self.log('%s lost the host (mesh message 0x4a %s)' % (link.label(), p.hex()))
+                self.host_lost('a player lost the host')
+            return
         if not link.is_host and k not in ('leave_req', 'leave_resp'):
             self.log('mesh message %s from %s: %s' % (k, link.label(), p[:40].hex()))
             return
@@ -684,14 +705,14 @@ class Peer:
             self.got.add('leave_resp')
         elif k == 'leave_req':
             self.log('station %d is leaving the mesh' % d['index'])
-            if d['index'] == self.host_index: self.close('host left')
+            if d['index'] == self.host_index: self.host_lost('host left')
         elif k == 'relay_route_directions':
             pass
         elif p[0] == 0x49:
             # Sent by the host when it leaves mid-session; it then goes silent. Bytes seen:
             # 49 00 02 00 | u32 3 | u32 1 | 01 fd fd fd.. : most likely "station 1 is the new host".
             self.log('host handed the session over (mesh message 0x49 %s); hosting is not supported' % p.hex())
-            self.close('host left')
+            self.host_lost('host left')
         else:
             self.log('mesh message %s' % k)
 
@@ -1181,6 +1202,11 @@ class Peer:
                 if l.is_host: go = l.probed is not None or now - l.created >= self.host_probe_wait
                 else: go = since > 0.25
                 if go: self.send_probes(l)
+        elif l.state == 'wait' and l.reprobe and l.probe_ok is None and now >= l.reprobe[0]:
+            # no answer yet from the address a later station's probe came from: a few more tries
+            l.reprobe = [now + 0.5, l.reprobe[1] - 1] if l.reprobe[1] > 1 else None
+            for _ in range(2):
+                self.send_addr(pia.NAT, 1, pia.build_nat_probe(self.rvcid, False, self.tick()), l.addrs[0], flags=8)
         for aid, e in list(l.pending.items()):
             if now - e[1] > 0.5:
                 e[1] = now; self.send_addr(e[2], e[3], e[0], l)
@@ -1200,8 +1226,10 @@ class Peer:
             if now - self.t0 > 20: self.close('no answer to NAT probes')
             return
         if now - h.last_rx > 10 and not self.closed.done():
-            self.close('nothing heard from the host for 10 s')
-            return
+            if now - h.last_rx > 15: self.close('nothing heard from the host for 15 s')
+            elif not self.leaving: self.host_lost('nothing heard from the host for 10 s')
+            if self.closed.done(): return
+            # else leaving: keep ticking so that the clone exit and disconnect go out
         if self.state != 'mesh':
             if now - self.t0 > 30: self.close('handshake timed out in state %s' % self.state)
             return
@@ -1250,6 +1278,20 @@ class Peer:
             await asyncio.sleep(max(0, delay))
         return self.closed.result()
 
+    def host_lost(self, why):
+        """The host is gone. A bot cannot take over as host (no host migration), so it leaves at
+        once, and properly: every other station is told (clone exit, disconnect) instead of being
+        left to wait for a bot that has gone quiet. Seen live: a player in a battle whose host's
+        game died, with three bots, got "The connection has been lost." when the bots stopped
+        answering 10 s later."""
+        if self.closed.done() or self.leaving: return
+        others = [l for l in self.up_links() if not l.is_host]
+        if self.state != 'mesh' or not others:
+            self.close(why); return
+        self.log('%s: leaving, telling %d other station(s)' % (why, len(others)))
+        self.host_gone = True
+        asyncio.ensure_future(self.leave(why))
+
     def close(self, why):
         if not self.closed.done():
             self.log('peer closed: %s' % why)
@@ -1265,8 +1307,10 @@ class Peer:
             await asyncio.sleep(1 / FPS)
         return what()
 
-    async def leave(self):
+    async def leave(self, why='left'):
         """Close our clones, end clone participation, leave the mesh, disconnect (run() keeps ticking)."""
+        if self.leaving:                    # already on the way out (host_lost)
+            await asyncio.shield(self.closed); return
         if self.closed.done() or self.state != 'mesh':
             self.close('left before joining'); return
         self.leaving = True
@@ -1274,19 +1318,22 @@ class Peer:
         for c in self.send_clones.values(): self.close_send_clone(c)
         ok1 = await self._wait(lambda: not self.send_clones, 0.6)
         parts = [l for l in self.up_links() if l.tx_part]
+        if self.host_gone: parts = [l for l in parts if not l.is_host]
         for _ in range(3):                  # the host does not always answer the first one
             todo = [l for l in parts if 'exit_ack' not in l.got]
             if not todo: break
             for l in todo: self.clone_simple(pia.CL_LEAVE, link=l)
             await self._wait(lambda: all('exit_ack' in l.got for l in parts), 0.3)
         ok2 = all('exit_ack' in l.got for l in parts)
-        self.reliable_send(pia.build_leave_req(self.index, self.public['addr'], self.public['port']))
-        ok3 = await self._wait(lambda: 'leave_resp' in self.got, 0.6)
-        ups = self.up_links()
+        if self.host_gone: ok3 = None      # nobody to answer a mesh leave request
+        else:
+            self.reliable_send(pia.build_leave_req(self.index, self.public['addr'], self.public['port']))
+            ok3 = await self._wait(lambda: 'leave_resp' in self.got, 0.6)
+        ups = [l for l in self.up_links() if not (self.host_gone and l.is_host)]
         for l in ups: self.send_addr(pia.STATION, 0, pia.build_disconnect_req(), l)
         ok4 = await self._wait(lambda: all('disconnect_resp' in l.got or l not in self.links for l in ups), 0.6)   # or it left first
         self.log('left: clones closed %s, exit ack %s, leave response %s, disconnect response %s' % (ok1, ok2, ok3, ok4))
-        self.close('left')
+        self.close(why)
 
 
 async def open_hub(sock):

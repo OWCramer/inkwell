@@ -150,6 +150,145 @@ class PlannerTest(unittest.TestCase):
         self.assertEqual(p.decide([r], BOTS, {}, 20)[0], {7: 3})
 
 
+class LateJoinerTest(unittest.TestCase):
+    """A player who joins a lobby the bots are in already (peer.Peer; seen live, NOTES-server.md)."""
+    def peer(self):
+        import asyncio, peer, pia
+        loop = asyncio.new_event_loop(); asyncio.set_event_loop(loop); self.addCleanup(loop.close)
+        sent = []
+        class Hub:
+            def sendto(self, b, addr): sent.append((addr, pia.parse_packet(b)[1][0]))
+        mine = dict(pid=901, rvcid=5, natm=1, natf=2)
+        p = peer.Peer(key=b'k' * 32, gid=7, name='Inky', public=dict(mine, addr='203.0.113.1', port=10324, type=3),
+                      private=dict(mine, addr='172.28.0.6', port=7000, type=0), host_addrs=[('198.51.100.1', 1000)],
+                      log=lambda m: None, hub=Hub())
+        p.remote_only = True; p.state = 'mesh'; p.index = 1
+        return p, sent, pia
+
+    def test_probes_where_the_joiners_own_probe_came_from(self):
+        p, sent, pia = self.peer()
+        # NEX InitiateProbe with the joiner's LAN address: no use to a bot on the server, nothing sent,
+        # but the station is known
+        p.probe(23, 2, ('192.168.0.132', 61853))
+        self.assertEqual(sent, [])
+        link = p.find_link(23)
+        self.assertEqual((link.state, link.addrs), ('wait', []))
+        # then with its public station URL, which is its NEX socket: probed, but nothing listens there
+        p.probe(23, 2, ('198.51.100.9', 58430))
+        self.assertEqual([a for a, m in sent], [('198.51.100.9', 58430)] * 2)
+        del sent[:]
+        # its own probe comes from its Pia socket: answered, and probed there
+        src = ('198.51.100.9', 61853)
+        p.on_nat(pia.build_nat_probe(23, False, 1234), 1, src, None)
+        self.assertEqual([(a, m['ptype'], m['port']) for a, m in sent], [(src, pia.NAT, 2)] + [(src, pia.NAT, 1)] * 2)
+        self.assertEqual(link.addrs[0], src)
+        # no answer: a few more tries, then it stops
+        del sent[:]
+        for i in range(1, 40): p.pump_link(link, p.now() + i * 0.25)
+        self.assertEqual([(a, m['port']) for a, m in sent], [(src, 1)] * 8)
+        # its answer ends the probing; the joiner sends its connect request next
+        link.reprobe = [0, 2]; del sent[:]
+        p.on_nat(pia.build_nat_probe(23, True, 99), 2, src, None)
+        self.assertEqual(link.addr, src)
+        p.pump_link(link, p.now() + 1)
+        self.assertEqual(sent, [])
+
+    def test_a_station_on_the_bots_own_network_is_probed_at_its_private_address(self):
+        p, sent, pia = self.peer()
+        p.probe(24, 902, ('172.28.0.6', 7001))
+        self.assertEqual([a for a, m in sent], [('172.28.0.6', 7001)] * 2)
+
+
+class HostLostTest(unittest.TestCase):
+    """The host's game dies with a real player and bots in the battle (peer.Peer.host_lost; seen live,
+    NOTES-server.md): the bots leave at once and tell the player, instead of going quiet."""
+    PLAYER = ('198.51.100.9', 61853)
+    HOST = ('198.51.100.1', 1000)
+
+    def peer(self):
+        import asyncio, peer, pia
+        loop = asyncio.new_event_loop(); asyncio.set_event_loop(loop); self.addCleanup(loop.close)
+        sent = []
+        class Hub:
+            def sendto(self, b, addr): sent.extend((addr, m) for m in pia.parse_packet(b)[1])
+            def remove(self, p): pass
+        mine = dict(pid=901, rvcid=5, natm=1, natf=2)
+        p = peer.Peer(key=b'k' * 32, gid=7, name='Inky', public=dict(mine, addr='203.0.113.1', port=10324, type=3),
+                      private=dict(mine, addr='172.28.0.6', port=7000, type=0), host_addrs=[self.HOST],
+                      log=lambda m: None, hub=Hub())
+        p.remote_only = True; p.state = 'mesh'; p.index = 1
+        h = p.hostlink; h.state, h.addr, h.index, h.rvcid, h.last_rx, h.tx_part = 'up', self.HOST, 0, 1, p.now(), True
+        l = p.add_link(23, 2, [self.PLAYER], True)
+        l.state, l.addr, l.index, l.last_rx, l.tx_part = 'up', self.PLAYER, 4, p.now(), True
+        async def no_wait(what, seconds): return what()
+        p._wait = no_wait
+        return p, l, sent, pia, loop
+
+    def migration(self, pia):
+        return bytes.fromhex('4a0004010000000400000001196ee623')
+
+    def test_a_player_that_lost_the_host_makes_the_bot_leave(self):
+        p, l, sent, pia, loop = self.peer()
+        p.hostlink.last_rx = p.now() - 4          # the host went quiet 4 s ago
+        p.on_mesh(self.migration(pia), 0, {}, l)
+        self.assertTrue(p.host_gone)
+        loop.run_until_complete(asyncio_sleep(0.01))
+        self.assertEqual(p.closed.result(), 'a player lost the host')
+        p.flush()                                 # what run() sends at its next tick
+        to_player = [(m['ptype'], m['payload'][1:2] if m['ptype'] == pia.CLONE else m['payload'][:1])
+                     for a, m in sent if a == self.PLAYER]
+        self.assertIn((pia.CLONE, bytes([pia.CL_LEAVE])), to_player)               # clone participation ended
+        self.assertIn((pia.STATION, pia.build_disconnect_req()), to_player)        # and disconnected
+        self.assertFalse([m for a, m in sent if a == self.HOST and m['ptype'] in (pia.MESH, pia.STATION)])
+
+    def test_a_migration_message_while_the_host_is_heard_is_ignored(self):
+        p, l, sent, pia, loop = self.peer()
+        p.on_mesh(self.migration(pia), 0, {}, l)
+        self.assertFalse(p.leaving or p.closed.done())
+
+    def test_host_silence_alone(self):
+        p, l, sent, pia, loop = self.peer()
+        p.hostlink.last_rx = p.now() - 10.5
+        p.on_tick()
+        self.assertTrue(p.host_gone)
+        loop.run_until_complete(asyncio_sleep(0.01))
+        self.assertEqual(p.closed.result(), 'nothing heard from the host for 10 s')
+        # with nobody else in the mesh the bot just closes
+        p, l, sent, pia, loop = self.peer()
+        p.drop_link(l, 'test')
+        p.hostlink.last_rx = p.now() - 10.5
+        p.on_tick()
+        self.assertEqual(p.closed.result(), 'nothing heard from the host for 10 s')
+
+
+class SharedPortTest(unittest.TestCase):
+    """Bots of two sessions on one UDP port (daemon: least used port, so from the 8th bot on):
+    peer.Hub hands each packet to the peer whose session key signs it."""
+    def test_packets_go_to_the_bot_of_their_session(self):
+        import asyncio, peer, pia
+        loop = asyncio.new_event_loop(); asyncio.set_event_loop(loop); self.addCleanup(loop.close)
+        hub = peer.Hub()
+        got = {}
+        peers = {}
+        for gid, key, rvcid in ((7, b'a' * 32, 5), (8, b'b' * 32, 6)):
+            mine = dict(pid=900 + gid, rvcid=rvcid, natm=1, natf=2)
+            p = peer.Peer(key=key, gid=gid, name='Inky', public=dict(mine, addr='203.0.113.1', port=10324, type=3),
+                          private=dict(mine, addr='172.28.0.6', port=7000, type=0), host_addrs=[('198.51.100.%d' % gid, 1000)],
+                          log=lambda m: None)
+            p.receive = (lambda g: lambda b, addr, hdr, msgs: got.setdefault(g, []).append(addr))(gid)
+            hub.add(p); peers[gid] = p
+        for gid, key in ((7, b'a' * 32), (8, b'b' * 32), (8, b'b' * 32)):
+            m = pia.build_message(pia.NAT, 1, pia.build_nat_probe(40 + gid, False, 1), 0xfd, 40 + gid, 0, 8)
+            hub.datagram_received(pia.build_packet([m], key, 1, 0, 0, 0), ('198.51.100.%d' % gid, 1000))
+        hub.datagram_received(pia.build_packet([m], b'c' * 32, 1, 0, 0, 0), ('198.51.100.9', 1000))  # neither session
+        self.assertEqual(got, {7: [('198.51.100.7', 1000)], 8: [('198.51.100.8', 1000)] * 2})
+
+
+def asyncio_sleep(t):
+    import asyncio
+    return asyncio.sleep(t)
+
+
 class ConfigTest(unittest.TestCase):
     def test_switch(self):
         with tempfile.TemporaryDirectory() as d:

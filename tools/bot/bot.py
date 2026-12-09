@@ -622,11 +622,33 @@ class BotApp(peerlib.App):
 class NatTraversal(nattraversal.NATTraversalServer):
     """NEX tells us (InitiateProbe) when a station that is joining wants our NAT probes: the game
     only sends its connect request to a station after that station has probed it."""
-    def __init__(self, log=log): super().__init__(); self.probes = []; self.peer = None; self.log = log
+    def __init__(self, log=log):
+        super().__init__(); self.probes = []; self.peer = None; self.log = log
+        self.ask_back = None          # play() sets it: have a station probe us (RequestProbeInitiationExt)
+        self.asked = set()            # rvcids asked that way
+        self.ours = ()                # our own addresses: a station there is reached without asking
     async def initiate_probe(self, client, station_to_probe):
         self.log('NEX InitiateProbe: peer station %s' % station_to_probe)
         self.probes.append(station_to_probe)
         self.flush()
+    def probe_us(self, u):
+        """A station that joins after us: ask the server to have it probe us too, as real stations
+        do. Its station URL is where NEX saw it, which need not be where its Pia socket is reached
+        (NOTES-server.md), so our probe to that URL may never arrive, and without it the station
+        never connects. Its own probe to our address shows where it really is (peer.on_nat)."""
+        try: rvcid, addr = int(u['RVCID']), u['address']
+        except Exception: return
+        p = self.peer
+        if (self.ask_back is None or p is None or p.state != 'mesh' or rvcid in self.asked or addr in self.ours
+                or rvcid == p.hostlink.rvcid): return
+        self.asked.add(rvcid)
+        asyncio.ensure_future(self.ask_again(u, rvcid))
+    async def ask_again(self, u, rvcid):
+        for _ in range(3):
+            await self.ask_back(u)
+            await asyncio.sleep(3)
+            l = self.peer.find_link(rvcid)
+            if l is None or l.state != 'wait' or l.probed is not None or self.peer.leaving or self.peer.state != 'mesh': return
     def flush(self):
         if self.peer is None or self.peer.state != 'mesh': return
         for u in self.probes:
@@ -634,6 +656,7 @@ class NatTraversal(nattraversal.NATTraversalServer):
                 self.peer.probe(int(u['RVCID']), int(u['PID']), (u['address'], int(u['port'])))
             except Exception as e:
                 self.log('InitiateProbe %s: %r' % (u, e))
+            self.probe_us(u)
         self.probes = []
 
 
@@ -831,6 +854,15 @@ async def play(o, app, hub, pia_port, stop, log=log):
                             log('RequestProbeInitiationExt failed: %r' % e)
                     log('asked the server to have %d station(s) probe us' % len(links))
                 app.ask_probes = ask_probes
+                async def ask_back(u):
+                    try:
+                        for mine_url in (my_urls[1:] if o.remote_only else my_urls):
+                            await nat.request_probe_initiation_ext([u], mine_url)
+                        log('asked the server to have the station that is joining (rvcid %s) probe us' % u['RVCID'])
+                    except Exception as e:
+                        log('RequestProbeInitiationExt failed: %r' % e)
+                natsrv.ours = (pub_addr, lan)
+                natsrv.ask_back = ask_back
                 ticker = asyncio.ensure_future(p.run())
                 p.joined.add_done_callback(lambda f: f.result() and state('mesh'))
                 waits = [asyncio.ensure_future(stop.wait()), asyncio.ensure_future(app.done.wait()), ticker]

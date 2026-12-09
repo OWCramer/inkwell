@@ -84,6 +84,20 @@ On the volume: `/data/bots/enabled` (the switch), `accounts.json`, `stages.bin`.
   NAT probe the host sends after `RequestProbeInitiationExt`: `peer.on_nat` adds the source
   address of a station's probe request to that station's addresses and probes it there. A bot
   that only tried the URLs never got an answer (`peer closed: no answer to NAT probes`).
+- **A player who joins after the bots.** NEX tells each bot (`InitiateProbe`, `probeinit=1`)
+  that the newcomer wants its probes, with the newcomer's URLs; like the host's, they are its NEX
+  socket, so the bot's probes go nowhere. The newcomer itself probes a station only once NEX tells
+  it to, which is what a console does in return for `probeinit=1`. So a bot answers each
+  `InitiateProbe` for a station that joins after it with `RequestProbeInitiationExt` (its own public
+  URL as the one to probe, `NatTraversal.probe_us`, up to three times 3 s apart). The newcomer's
+  probe then arrives from its real Pia socket; `peer.on_nat` probes it there (`Link.reprobe`, a
+  few more tries 0.5 s apart). Without this the player sat in the lobby connected to the host only
+  and after 50 s got **error 118-0502** (live runs c1 and h1, LAN control k0).
+- **When the host is gone** (mesh 0x49 or its leave request, it disconnects the bot, nothing heard
+  for 10 s, or a real player sends mesh 0x4a, which a console sends to every station about 4 s
+  after it lost the host) a bot cannot become host, so it leaves at once and properly
+  (`Peer.host_lost`): clone exit and station disconnect to every other station, no mesh leave
+  request. Before, it went quiet and the other players waited for it.
 - **Accounts.** At its first start with the switch on, the service signs up `INKWELL_BOT_MAX`
   accounts through the account server's normal sign-up (`POST /v1/register`, as `nexjoin.py`
   does): user name `bot-<8 hex>`, a generated password, mail `<name>@bots.invalid`. When sign-up
@@ -117,8 +131,9 @@ of `--wua` and `--update`; `--public-address ip[:port]` sets what it tells the o
 
 ## Tested (2026-12-08)
 
-- `python test_server.py`: 23 tests. The planner's rules above, one by one; the stage file
-  round trip; the walk grid shared by two bots; the configuration switch and port map. With
+- `python test_server.py`: 29 tests. The planner's rules above, one by one; the stage file
+  round trip; the walk grid shared by two bots; the configuration switch and port map; a player
+  joining after the bots; a lost host; two sessions on one port. With
   `INKWELL_TEST_STAGES` the real file: all 16 stages, both teams' respawn points. With
   `INKWELL_TEST_DB` (Postgres 16 in Docker) the real query against the server's table
   definitions, and that the connection is read only.
@@ -174,6 +189,40 @@ of `--wua` and `--update`; `--public-address ip[:port]` sets what it tells the o
   match 2; the bot carried on). `go_to` now takes the first three values; `test_server.py` has
   the case.
 
+- Safety checks (2026-12-08, evidence in `tools/pia/captures/2026-12-08-safety/`, game copies 1
+  and 2 on one home connection, live server):
+  - **A player joining a lobby the bots filled** (check 1). Deployed code, live (c1): the server
+    put copy 2 into the session, copy 2 connected to the host only, never sent a packet to a bot,
+    left after 50 s with error 118-0502; the bots and the host carried on. Same on the LAN with the
+    committed code (k0, the control). With the late-joiner fix on the LAN (f1, f3): copy 2 connected
+    to all three bots within 0.7 s of joining and the four played a full match: both copies'
+    logs `HMAC-MD5 check: ... 0 bad`, all bots `0 unacknowledged`, all left with four `True`.
+  - **The host's game dies mid-battle** (check 2; f2, f3 on the LAN, `kill -9` of copy 1): copy 2
+    sends mesh 0x4a to each bot from 4 s on (twice a second); the bots, which do not answer it,
+    closed after 10 s without a word, and copy 2 showed "The connection has been lost." Fix above
+    (`host_lost`), not yet tried against the game; whether copy 2 can then carry on alone is not
+    known.
+  - **Two sessions at once** (check 3): not reached with two copies. The server puts every
+    searcher into the first open session with room; the start-now combination does not call
+    `CloseParticipation`, so a session stays open during its battle (h1: copy 2 joined a session
+    mid-battle and, deployed code, got 118-0502); two copies searching at once land together
+    (h2: 2 players + 2 bots, full match, clean). With two sessions of three bots each the ports
+    would not even be shared (least used port: 7000-7002, 7003-7005); sharing starts with the
+    eighth bot. `test_server.py` has the hub's part (packets go to the bot whose session key signs
+    them).
+  - **Other modes** (check 4): Ranked Battle's session (game mode 1, attributes
+    `[0, 1001, 0, 0, 395315092, 0]`) got no bots with the switch on; Squad and Private Battle make
+    no session without friends.
+  - **Cost** (check 5): the service (pid 504) used 3.2-4.1 % of one EPYC 9355 core with three
+    bots in a battle (CPU ticks over 25-67 s windows), 0 when idle; RSS 105 MB with three bots,
+    108 MB idle after (stage data and walk grids stay loaded). About 1.3 % of a core per bot; no
+    measurable memory per bot.
+  - **The lobby countdown with 1 player + 3 bots** (k3, deployed code, no start-now combination):
+    at 0 the host calls `CloseParticipation`, says "Returning to the lobby because not enough
+    players joined the battle" and leaves; every earlier match was started with the start-now
+    combination. Not understood: a minimum of real players, a minimum of 8, or something the bots
+    do not send. See "Not tested".
+
 ## Not tested
 
 - What source port a bot's packets leave the pod with when the bot sends first (see "Who sends
@@ -185,9 +234,18 @@ of `--wua` and `--update`; `--public-address ip[:port]` sets what it tells the o
   needs the host's probe to arrive (two packets, sent once); if both are lost the bot fails and
   the service sends another.
 - **Bots of two sessions on one port.** Needs two hosts (NOTES-multi.md).
-- **A later real player joining a session with bots from outside**: that player's game
-  connects to each bot; on a LAN this worked (run m14).
-- More than four stations, a host leaving in the middle of a battle.
+- **A match starting by itself.** With 1 player + 3 bots the countdown ends in "not enough
+  players" (above). Next: the countdown with two real players and no bots, and with the lobby
+  filled to 8 (`INKWELL_BOT_FILL_TO=8`), then compare what the host sends.
+- The late-joiner and host-lost fixes from the pod (only tried on the LAN), and `host_lost`
+  against the game at all.
+- A console whose game was killed: afterwards copy 1 got "A communications error occurred" when
+  entering Regular Battle, or sat in its lobby while bots got "no answer to NAT probes" (it never
+  probed them), for at least 28 minutes and five restarts. The bots were given the same host URL
+  (`RVCID=55`, the same port) at 18:23 and 18:41 with restarts in between: the server keeps the
+  station URL of an old connection for that pid (server side, not the bots;
+  `f4-f6-copy1-stuck.txt`).
+- More than four stations.
 - **What the session row looks like for other modes** (Ranked, Private Battle, Splatfest). The
   filter is what Regular Battle rows have had so far; if another mode has the same values, it
   would get bots too.
